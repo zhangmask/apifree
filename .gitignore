@@ -1,0 +1,41 @@
+# 依赖
+node_modules/
+
+# Wrangler 本地配置与缓存
+.wrangler/
+.wrangler-config/
+
+# 环境变量与密钥（切勿提交）
+.dev.vars
+.env
+.env.*
+*.local
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 系统
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 构建产物
+dist/
+build/
+
+# 日志
+*.log
+npm-debug.log*
+
+# Flutter
+flutter/.dart_tool/
+flutter/.flutter-plugins
+flutter/.flutter-plugins-dependencies
+flutter/build/
+flutter/.packages
+flutter/ios/Pods/
+flutter/android/.gradle/
