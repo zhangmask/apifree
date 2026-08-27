@@ -1,0 +1,10 @@
+# 本机凭据，严禁提交
+*.local
+*.local.md
+.dev.vars
+.env
+
+# 系统
+.DS_Store
+Thumbs.db
+desktop.ini
