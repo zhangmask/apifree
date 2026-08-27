@@ -25,7 +25,6 @@ export interface FreebieActivity {
   status: 'pending_review' | 'approved' | 'rejected' | 'expired';
   // UGC
   submitted_by?: number;    // 用户ID，官方收录为null
-  upvotes: number;
   // 时间
   collected_at: string;
   created_at?: string;
