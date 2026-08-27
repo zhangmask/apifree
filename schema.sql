@@ -9,6 +9,14 @@ CREATE TABLE IF NOT EXISTS activities (
   -- 平台信息
   platform TEXT NOT NULL,
   category TEXT NOT NULL,
+  -- 类目体系：五大主类 + 子类
+  main_cat TEXT,                -- 'events' | 'products' | 'api' | 'news' | 'cases'
+  sub_cat TEXT,                 -- events: hackathon/contest/algorithm/aigc/other; products: hot/featured; api: long/short; news: release/industry; cases: practice/tutorial
+  -- 结构化投稿内容
+  content_md TEXT,              -- 正文 Markdown
+  extra_data TEXT,              -- 结构化 JSON（赛事时间线/奖金/主办方、API 参数等）
+  is_llm_api INTEGER NOT NULL DEFAULT 0,  -- 是否大模型 API
+  tags TEXT,                    -- 官方标签（逗号分隔，可检索）
   -- 福利内容
   title TEXT NOT NULL,
   description TEXT NOT NULL,
@@ -49,9 +57,13 @@ CREATE TABLE IF NOT EXISTS users (
   vip_expires_at TEXT,
   -- 管理员
   is_admin INTEGER NOT NULL DEFAULT 0,
+  admin_level INTEGER NOT NULL DEFAULT 0,  -- 0=用户 1=管理员 2=超级管理员（仅超管可任免管理员）
   -- 统计
   follower_count INTEGER NOT NULL DEFAULT 0,
   submission_count INTEGER NOT NULL DEFAULT 0,
+  -- 积分（用于领取 Key 互享池）
+  credits INTEGER NOT NULL DEFAULT 100,   -- 新用户注册送 100
+  last_checkin TEXT,                       -- 上次签到日期 YYYY-MM-DD
   -- 时间
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -88,3 +100,76 @@ CREATE INDEX IF NOT EXISTS idx_activities_is_time_limited ON activities(is_time_
 CREATE INDEX IF NOT EXISTS idx_activities_upvotes ON activities(upvotes DESC);
 CREATE INDEX IF NOT EXISTS idx_upvotes_user ON upvotes(user_id);
 CREATE INDEX IF NOT EXISTS idx_upvotes_activity ON upvotes(activity_id);
+
+-- ===== API Key 互享池 =====
+CREATE TABLE IF NOT EXISTS key_pool (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  provider TEXT NOT NULL,           -- "openai" | "claude"
+  base_url TEXT NOT NULL,           -- 如 https://api.openai.com
+  api_key TEXT NOT NULL,            -- 明文存储（用户自愿分享）
+  model TEXT NOT NULL,              -- 如 gpt-4o / claude-3-haiku
+  description TEXT,                 -- 简要概述
+  owner_id INTEGER NOT NULL,
+  owner_name TEXT,                  -- 冗余：用户名
+  days INTEGER NOT NULL DEFAULT 7,  -- 存留天数 1-7
+  expires_at TEXT NOT NULL,         -- 过期时间
+  status TEXT NOT NULL DEFAULT 'active',  -- active | expired | disabled
+  test_status TEXT NOT NULL DEFAULT 'untested', -- pass | fail | untested
+  test_message TEXT,
+  usage_count INTEGER NOT NULL DEFAULT 0,
+  -- 积分领取机制
+  required_credits INTEGER NOT NULL DEFAULT 0,   -- 领取所需积分（分享者自定）
+  max_claimers INTEGER NOT NULL DEFAULT 5,       -- 最多领取人数（上限 5）
+  claimed_count INTEGER NOT NULL DEFAULT 0,      -- 已领取人数
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (owner_id) REFERENCES users(id)
+);
+
+-- Key 领取记录
+CREATE TABLE IF NOT EXISTS key_claims (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  key_id INTEGER NOT NULL,
+  cost_credits INTEGER NOT NULL,          -- 领取时消耗的积分数（快照）
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(user_id, key_id),                -- 同一用户同一 key 只能领一次
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  FOREIGN KEY (key_id) REFERENCES key_pool(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_keypool_status ON key_pool(status);
+CREATE INDEX IF NOT EXISTS idx_keypool_expires ON key_pool(expires_at);
+CREATE INDEX IF NOT EXISTS idx_keypool_owner ON key_pool(owner_id);
+CREATE INDEX IF NOT EXISTS idx_keyclaims_user ON key_claims(user_id);
+CREATE INDEX IF NOT EXISTS idx_keyclaims_key ON key_claims(key_id);
+
+-- ===== 管理员审核日志 =====
+-- 记录所有管理员动作：审核投稿、直接添加内容
+CREATE TABLE IF NOT EXISTS admin_audit_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  admin_id INTEGER NOT NULL,
+  admin_name TEXT,
+  action TEXT NOT NULL,           -- 'approve' | 'reject' | 'add_long' | 'add_short'
+  target_id INTEGER,              -- 对应 activities.id
+  target_title TEXT,              -- 冗余：标题快照
+  detail TEXT,                    -- JSON: { duration, category, source, ... }
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (admin_id) REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_audit_admin ON admin_audit_logs(admin_id);
+CREATE INDEX IF NOT EXISTS idx_audit_created ON admin_audit_logs(created_at DESC);
+
+-- ===== 站内通知 =====
+CREATE TABLE IF NOT EXISTS notifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  type TEXT NOT NULL DEFAULT 'review',        -- review=审核结果
+  title TEXT NOT NULL,
+  body TEXT,
+  link TEXT,
+  is_read INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (user_id) REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, is_read, created_at DESC);

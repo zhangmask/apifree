@@ -17,6 +17,7 @@ export interface AuthUser {
   username: string;
   is_vip: number;
   is_admin: number;
+  admin_level: number; // 0=用户 1=管理员 2=超级管理员
 }
 
 // ===== 密码哈希（PBKDF2-SHA256）=====
@@ -55,15 +56,21 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return hashHex === expectedHash;
 }
 
-// ===== JWT（HS256，base64url）=====
+// ===== JWT（HS256，base64url，UTF-8 安全）=====
 function base64UrlEncode(data: string): string {
-  return btoa(data).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const bytes = new TextEncoder().encode(data);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 function base64UrlDecode(data: string): string {
   const padded = data.replace(/-/g, '+').replace(/_/g, '/');
   const pad = padded.length % 4 === 0 ? '' : '='.repeat(4 - (padded.length % 4));
-  return atob(padded + pad);
+  const bin = atob(padded + pad);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
 }
 
 // Uint8Array -> base64url 字符串
@@ -81,6 +88,7 @@ export async function signToken(user: AuthUser, env?: any): Promise<string> {
     username: user.username,
     is_vip: user.is_vip,
     is_admin: user.is_admin,
+    admin_level: user.admin_level ?? (user.is_admin ? 1 : 0),
     iat: Date.now(),
     exp: Date.now() + 30 * 24 * 60 * 60 * 1000 // 30 天
   }));
@@ -112,12 +120,14 @@ export async function verifyToken(token: string, env?: any): Promise<AuthUser | 
     const payloadObj = JSON.parse(base64UrlDecode(payload));
     if (payloadObj.exp && Date.now() > payloadObj.exp) return null;
 
+    const adminLevel = payloadObj.admin_level ?? (payloadObj.is_admin ? 1 : 0);
     return {
       id: payloadObj.id,
       email: payloadObj.email,
       username: payloadObj.username,
       is_vip: payloadObj.is_vip,
-      is_admin: payloadObj.is_admin
+      is_admin: adminLevel >= 1 ? 1 : 0,
+      admin_level: adminLevel
     };
   } catch {
     return null;
@@ -134,8 +144,6 @@ export async function getUserFromRequest(request: Request, env: Env): Promise<Au
 
 export interface Env {
   DB: D1Database;
-  BROWSER: any;
-  AI: Ai;
   ENVIRONMENT: string;
 }
 
@@ -147,4 +155,44 @@ export function corsHeaders(): Record<string, string> {
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-User-Id'
   };
+}
+
+// ===== 积分工具 =====
+// credits 实时查 DB，不进 JWT（避免余额不一致）
+
+// 查询用户积分
+export async function getCredits(env: any, userId: number): Promise<number> {
+  const row = await env.DB.prepare('SELECT credits FROM users WHERE id = ?').bind(userId).first() as any;
+  return row?.credits ?? 0;
+}
+
+// 扣减积分（余额不足返回 false，事务性更新）
+export async function deductCredits(env: any, userId: number, amount: number): Promise<boolean> {
+  // UPDATE ... WHERE credits >= ? 保证原子性，避免负数
+  const result = await env.DB.prepare(
+    'UPDATE users SET credits = credits - ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND credits >= ?'
+  ).bind(amount, userId, amount).run();
+  return (result.meta.changes ?? 0) > 0;
+}
+
+// 增加积分
+export async function addCredits(env: any, userId: number, amount: number): Promise<void> {
+  await env.DB.prepare(
+    'UPDATE users SET credits = credits + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
+  ).bind(amount, userId).run();
+}
+
+// 每日签到：+10 积分，同一天只能签一次。返回 { ok, credits, gained }
+export async function dailyCheckin(env: any, userId: number): Promise<{ ok: boolean; credits: number; gained: number; message: string }> {
+  const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+  const row = await env.DB.prepare('SELECT credits FROM users WHERE id = ?').bind(userId).first() as any;
+  if (!row) return { ok: false, credits: 0, gained: 0, message: '用户不存在' };
+  // 原子更新：WHERE 条件保证并发重复请求下同一天只加一次积分
+  const r = await env.DB.prepare(
+    "UPDATE users SET credits = credits + 10, last_checkin = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND (last_checkin IS NULL OR last_checkin < ?)"
+  ).bind(today, userId, today).run();
+  if ((r.meta.changes ?? 0) !== 1) {
+    return { ok: false, credits: row.credits ?? 0, gained: 0, message: '今日已签到' };
+  }
+  return { ok: true, credits: (row.credits ?? 0) + 10, gained: 10, message: '签到成功 +10 积分' };
 }

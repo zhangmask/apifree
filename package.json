@@ -1,21 +1,16 @@
 {
-  "name": "apifree-agent-collector",
+  "name": "rhinoloot",
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "db:create": "wrangler d1 create apifree-db",
-    "db:init": "wrangler d1 execute apifree-db --file=./schema.sql",
-    "db:query": "wrangler d1 execute apifree-db --command",
-    "tail": "wrangler tail",
-    "agent:run": "wrangler dev --test-scheduled"
-  },
-  "dependencies": {
-    "@cloudflare/puppeteer": "^0.0.14"
+    "dev": "wrangler pages dev",
+    "build": "esbuild src/index.ts --bundle --format=esm --outfile=dist/_worker.js --target=es2022",
+    "deploy": "npm run build && wrangler pages deploy dist --project-name=rhinoloot",
+    "db:query": "wrangler d1 execute apifree-db --command"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250101.0",
+    "esbuild": "^0.24.0",
     "typescript": "^5.7.0",
     "wrangler": "^3.99.0"
   }

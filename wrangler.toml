@@ -1,31 +1,19 @@
-name = "apifree-agent-collector"
-main = "src/index.ts"
+name = "rhinoloot"
+pages_build_output_dir = "dist"
 compatibility_date = "2025-12-01"
 compatibility_flags = ["nodejs_compat"]
-workers_dev = true
 
-# D1 数据库（部署后用 wrangler d1 create 生成 id 替换）
+# D1 数据库
 [[d1_databases]]
 binding = "DB"
 database_name = "apifree-db"
 database_id = "8cd3bd59-09ee-42f8-a59c-f42e8d56af86"
 
-# Browser Rendering API（让 Agent 操作浏览器）
-[browser]
-binding = "BROWSER"
-
-# Workers AI（调用大模型分析内容）
-[ai]
-binding = "AI"
-
-# 定时任务：每6小时采集一次
-[triggers]
-crons = ["0 */6 * * *"]
+# R2 图片存储
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "rhinoloot-media"
 
 # 环境变量
 [vars]
 ENVIRONMENT = "production"
-
-# Browser Rendering 限制：单个 Worker 会话数
-[observability]
-enabled = true

@@ -10,6 +10,7 @@ node_modules/
 .env
 .env.*
 *.local
+*.local.md
 
 # 编辑器
 .vscode/
