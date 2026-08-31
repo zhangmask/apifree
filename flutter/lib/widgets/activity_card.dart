@@ -34,6 +34,24 @@ class ActivityCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // 封面图
+                  if (activity.coverImage != null && activity.coverImage!.isNotEmpty) ...[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.network(
+                        activity.coverImage!,
+                        width: double.infinity,
+                        height: 140,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                          height: 140,
+                          color: AppTheme.bgTertiary,
+                          child: const Icon(Icons.image, size: 32, color: AppTheme.textHint),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   // 第一行：分类标签 + 平台名 + 来源
                   _buildHeader(),
                   const SizedBox(height: 8),
@@ -167,26 +185,12 @@ class ActivityCard extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
         ),
-        // 点赞按钮
-        GestureDetector(
-          onTap: onUpvote,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: AppTheme.bgTertiary,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.arrow_upward, size: 14, color: AppTheme.textSecondary),
-                const SizedBox(width: 3),
-                Text(
-                  '${activity.upvotes}',
-                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-                ),
-              ],
-            ),
+        // 点赞数（已下线）
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Text(
+            '收藏 ${activity.upvotes}',
+            style: const TextStyle(fontSize: 11, color: AppTheme.textHint),
           ),
         ),
       ],

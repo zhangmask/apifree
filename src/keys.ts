@@ -111,7 +111,7 @@ export function maskKey(key: string): string {
 // 分享者设定 required_credits（领取所需积分，0-1000）和 max_claimers（1-5，默认5）
 export async function handleKeySubmit(request: Request, env: any): Promise<Response> {
   const user = await getUserFromRequest(request, env);
-  if (!user) return json({ error: '请先登录' }, 401);
+  if (!user) return json({ error: '请先登录' }, 401, request);
 
   const body: any = await request.json();
   const provider = String(body.provider || '').trim();
@@ -119,24 +119,24 @@ export async function handleKeySubmit(request: Request, env: any): Promise<Respo
   const apiKey = String(body.api_key || '').trim();
   const model = String(body.model || '').trim();
   const description = String(body.description || '').trim();
-  const days = parseInt(body.days) || 7;
-  const requiredCredits = Math.max(0, Math.min(1000, parseInt(body.required_credits) || 0));
-  const maxClaimers = Math.max(1, Math.min(5, parseInt(body.max_claimers) || 5));
+  const days = Number(body.days) > 0 ? Number(body.days) : 7;
+  const requiredCredits = Math.max(0, Math.min(1000, Number(body.required_credits) || 0));
+  const maxClaimers = Math.max(1, Math.min(5, Number(body.max_claimers) || 5));
 
   if (!['openai', 'claude'].includes(provider)) {
-    return json({ error: '格式仅支持 openai 或 claude' }, 400);
+    return json({ error: '格式仅支持 openai 或 claude' }, 400, request);
   }
   if (!baseUrl || !apiKey || !model) {
-    return json({ error: '网址、Key、模型名必填' }, 400);
+    return json({ error: '网址、Key、模型名必填' }, 400, request);
   }
   if (days < 1 || days > 7) {
-    return json({ error: '存留天数 1-7 天' }, 400);
+    return json({ error: '存留天数 1-7 天' }, 400, request);
   }
 
   // 真实测试 key
   const test = await testApiKey(provider, baseUrl, apiKey, model);
   if (!test.pass) {
-    return json({ error: 'Key 测试未通过：' + test.message, test_result: test }, 400);
+    return json({ error: 'Key 测试未通过：' + test.message }, 400, request);
   }
 
   const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
@@ -149,13 +149,13 @@ export async function handleKeySubmit(request: Request, env: any): Promise<Respo
   // 分享奖励：成功分享一个有效 key +20 积分（鼓励分享）
   await addCredits(env, user.id, 20);
 
-  return json({ success: true, id: result.meta.last_row_id, message: 'Key 测试通过，已加入互享池，奖励 20 积分' });
+  return json({ success: true, id: result.meta.last_row_id, message: 'Key 测试通过，已加入互享池，奖励 20 积分' }, 200, request);
 }
 
 // ===== Handler：列表（遮罩 key，附剩余名额与是否已领）=====
 export async function handleKeyList(request: Request, env: any): Promise<Response> {
   const user = await getUserFromRequest(request, env);
-  if (!user) return json({ error: '请先登录' }, 401);
+  if (!user) return json({ error: '请先登录' }, 401, request);
 
   // 标记过期
   await env.DB.prepare(
@@ -194,9 +194,10 @@ export async function handleKeyList(request: Request, env: any): Promise<Respons
 // ===== Handler：领取 key（扣积分、检查名额、记录、给分享者加积分）=====
 export async function handleKeyClaim(request: Request, env: any, id: string): Promise<Response> {
   const user = await getUserFromRequest(request, env);
-  if (!user) return json({ error: '请先登录' }, 401);
+  if (!user) return json({ error: '请先登录' }, 401, request);
 
   const keyId = parseInt(id);
+  if (isNaN(keyId)) return json({ error: '参数错误' }, 400);
   const row = await env.DB.prepare(
     "SELECT * FROM key_pool WHERE id = ? AND status = 'active'"
   ).bind(keyId).first() as any;
@@ -240,21 +241,21 @@ export async function handleKeyClaim(request: Request, env: any, id: string): Pr
   }
 
   // 占位回滚（积分不足或重复插入时释放名额）
-  const releaseSlot = () => env.DB.prepare(`
+  const releaseSlot = (kid: number) => env.DB.prepare(`
     UPDATE key_pool
     SET claimed_count = MAX(claimed_count - 1, 0),
-        status = CASE WHEN claimed_count - 1 >= max_claimers THEN 'claimed_out' ELSE 'active' END,
+        status = CASE WHEN claimed_count >= max_claimers THEN 'claimed_out' ELSE 'active' END,
         updated_at = CURRENT_TIMESTAMP
     WHERE id = ?
-  `).bind(keyId).run();
+  `).bind(kid).run();
 
   // 积分检查 + 扣减（原子）；失败回滚占位
   const cost = row.required_credits;
   if (cost > 0) {
     const ok = await deductCredits(env, user.id, cost);
     if (!ok) {
-      await releaseSlot();
-      return json({ error: `积分不足，需要 ${cost} 积分` }, 402);
+      await releaseSlot(keyId);
+      return json({ error: `积分不足，需要 ${cost} 积分` }, 402, request);
     }
   }
 
@@ -264,9 +265,9 @@ export async function handleKeyClaim(request: Request, env: any, id: string): Pr
       'INSERT INTO key_claims (user_id, key_id, cost_credits) VALUES (?, ?, ?)'
     ).bind(user.id, keyId, cost).run();
   } catch (e) {
-    await releaseSlot();
+    await releaseSlot(keyId);
     if (cost > 0) await addCredits(env, user.id, cost);
-    return json({ error: '你已经领取过这个 Key，请在"我的领取"中查看' }, 400);
+    return json({ error: '你已经领取过这个 Key，请在"我的领取"中查看' }, 400, request);
   }
 
   // 给分享者加积分
@@ -280,7 +281,8 @@ export async function handleKeyClaim(request: Request, env: any, id: string): Pr
     message: `领取成功，消耗 ${cost} 积分`,
     cost,
     remaining_credits: await getCredits(env, user.id),
-    remain_slots: Math.max(0, (fresh?.max_claimers ?? row.max_claimers) - (fresh?.claimed_count ?? row.claimed_count + 1))
+    // fresh.claimed_count 已包含本次领取，直接用；fallback 用 row 值减 1（回退时未加）
+    remain_slots: Math.max(0, (fresh?.max_claimers ?? row.max_claimers) - (fresh?.claimed_count ?? row.claimed_count))
   });
 }
 
@@ -288,11 +290,13 @@ export async function handleKeyClaim(request: Request, env: any, id: string): Pr
 // 仅 owner 或已领取用户可看完整 key；其他人只能看遮罩
 export async function handleKeyView(request: Request, env: any, id: string): Promise<Response> {
   const user = await getUserFromRequest(request, env);
-  if (!user) return json({ error: '请先登录' }, 401);
+  if (!user) return json({ error: '请先登录' }, 401, request);
 
+  const keyId = parseInt(id);
+  if (isNaN(keyId)) return json({ error: '参数错误' }, 400);
   const row = await env.DB.prepare(
     'SELECT * FROM key_pool WHERE id = ?'
-  ).bind(parseInt(id)).first() as any;
+  ).bind(keyId).first() as any;
 
   if (!row) return json({ error: 'Key 不存在' }, 404);
 
@@ -332,26 +336,28 @@ export async function handleKeyView(request: Request, env: any, id: string): Pro
 // ===== Handler：删除/撤回自己的 key =====
 export async function handleKeyDelete(request: Request, env: any, id: string): Promise<Response> {
   const user = await getUserFromRequest(request, env);
-  if (!user) return json({ error: '请先登录' }, 401);
+  if (!user) return json({ error: '请先登录' }, 401, request);
 
-  const row = await env.DB.prepare('SELECT owner_id FROM key_pool WHERE id = ?').bind(parseInt(id)).first() as any;
+  const keyId = parseInt(id);
+  if (isNaN(keyId)) return json({ error: '参数错误' }, 400);
+  const row = await env.DB.prepare('SELECT owner_id FROM key_pool WHERE id = ?').bind(keyId).first() as any;
   if (!row) return json({ error: 'Key 不存在' }, 404);
   if (row.owner_id !== user.id && !user.is_admin) {
     return json({ error: '无权操作' }, 403);
   }
 
-  await env.DB.prepare("UPDATE key_pool SET status = 'disabled' WHERE id = ?").bind(parseInt(id)).run();
+  await env.DB.prepare("UPDATE key_pool SET status = 'disabled' WHERE id = ?").bind(keyId).run();
   return json({ success: true, message: '已撤回' });
 }
 
 // ===== Handler：我的领取记录 =====
 export async function handleKeyMyClaims(request: Request, env: any): Promise<Response> {
   const user = await getUserFromRequest(request, env);
-  if (!user) return json({ error: '请先登录' }, 401);
+  if (!user) return json({ error: '请先登录' }, 401, request);
 
   const { results } = await env.DB.prepare(`
     SELECT c.id AS claim_id, c.cost_credits, c.created_at AS claimed_at,
-           k.id AS key_id, k.provider, k.base_url, k.api_key, k.model, k.description,
+           k.id AS key_id, k.provider, k.base_url, k.model, k.description,
            k.owner_name, k.expires_at, k.status AS key_status, k.required_credits,
            k.max_claimers, k.claimed_count
     FROM key_claims c
@@ -367,7 +373,7 @@ export async function handleKeyMyClaims(request: Request, env: any): Promise<Res
 // ===== Handler：我分享的 key =====
 export async function handleKeyMyShares(request: Request, env: any): Promise<Response> {
   const user = await getUserFromRequest(request, env);
-  if (!user) return json({ error: '请先登录' }, 401);
+  if (!user) return json({ error: '请先登录' }, 401, request);
 
   const { results } = await env.DB.prepare(`
     SELECT id, provider, base_url, model, description, days, expires_at, status,
@@ -385,7 +391,7 @@ export async function handleKeyMyShares(request: Request, env: any): Promise<Res
 // ===== Handler：测试 key（不入库，仅测试）=====
 export async function handleKeyTest(request: Request, env: any): Promise<Response> {
   const user = await getUserFromRequest(request, env);
-  if (!user) return json({ error: '请先登录' }, 401);
+  if (!user) return json({ error: '请先登录' }, 401, request);
 
   const body: any = await request.json();
   const provider = String(body.provider || '').trim();
@@ -401,6 +407,6 @@ export async function handleKeyTest(request: Request, env: any): Promise<Respons
   return json({ success: true, ...test });
 }
 
-function json(data: any, status = 200): Response {
-  return new Response(JSON.stringify(data), { status, headers: corsHeaders() });
+function json(data: any, status = 200, request?: Request): Response {
+  return new Response(JSON.stringify(data), { status, headers: corsHeaders(request ? new URL(request.url).origin : undefined) });
 }

@@ -62,6 +62,7 @@ class Activity {
   final String aiSummary;
   final String status;
   final int? submittedBy;
+  final String? coverImage;
   final int upvotes;
   final String collectedAt;
   final String? createdAt;
@@ -83,18 +84,22 @@ class Activity {
     required this.aiSummary,
     required this.status,
     this.submittedBy,
+    this.coverImage,
     required this.upvotes,
     required this.collectedAt,
     this.createdAt,
   });
 
   factory Activity.fromJson(Map<String, dynamic> json) {
+    // 后端 category 存合并格式 "events/hackathon"，需拆分解析
+    final catStr = json['category'] as String? ?? '';
+    final mainCat = catStr.contains('/') ? catStr.split('/').first : catStr;
     return Activity(
       id: json['id'] as int?,
       source: ActivitySource.fromString(json['source'] as String?),
       sourceUrl: json['source_url'] as String? ?? '',
       platform: json['platform'] as String? ?? '',
-      category: ActivityCategory.fromString(json['category'] as String?),
+      category: ActivityCategory.fromString(mainCat),
       title: json['title'] as String? ?? '',
       description: json['description'] as String? ?? '',
       benefitType: json['benefit_type'] as String? ?? '',
@@ -106,7 +111,8 @@ class Activity {
       aiSummary: json['ai_summary'] as String? ?? '',
       status: json['status'] as String? ?? 'pending_review',
       submittedBy: json['submitted_by'] as int?,
-      upvotes: json['upvotes'] as int? ?? 0,
+      coverImage: json['cover_image'] as String?,
+      upvotes: 0, // 点赞功能已下线
       collectedAt: json['collected_at'] as String? ?? '',
       createdAt: json['created_at'] as String?,
     );

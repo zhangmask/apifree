@@ -24,8 +24,8 @@ class _HomePageState extends State<HomePage> with SingleTickerProviderStateMixin
   bool _hasError = false;
 
   // 分类筛选
-  final List<String> _categories = ['全部', '大模型', '图片生成', '视频生成', '语音', '基础设施'];
-  final List<String?> _categoryValues = [null, 'llm', 'image', 'video', 'voice', 'infra'];
+  final List<String> _categories = ['全部', '活动概览', '产品推荐', 'API 福利', 'AI 资讯', '实践案例'];
+  final List<String?> _categoryValues = [null, 'events', 'products', 'api', 'news', 'cases'];
 
   @override
   void initState() {
@@ -185,18 +185,6 @@ class _HomePageState extends State<HomePage> with SingleTickerProviderStateMixin
                   ),
                 ),
               );
-            },
-            onUpvote: () async {
-              try {
-                await _api.upvoteActivity(activity.id!);
-                _loadActivities();
-              } catch (e) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('点赞失败'), backgroundColor: AppTheme.warning),
-                  );
-                }
-              }
             },
           );
         },

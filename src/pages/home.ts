@@ -151,6 +151,7 @@ export function getHomePage(): string {
   .subtab .num {
     font-family: 'IBM Plex Mono', monospace; font-size: 10px;
     color: var(--ink-4); margin-left: 5px; vertical-align: super;
+    padding-left: 2px;
   }
 
   .section-head {
@@ -419,7 +420,7 @@ export function getHomePage(): string {
 </div>
 
 <script>
-  const API = '';
+  const API = window.location.origin;
 
   // ===== 类目体系（与后端 TAXONOMY 对应）=====
   const NAV = [
@@ -771,7 +772,10 @@ export function getHomePage(): string {
     n.subs.forEach(s => {
       if (s.v === 'exchange') return;
       const el = document.getElementById('subcnt-' + s.v);
-      if (el) el.textContent = allMainRows.filter(a => a.sub_cat === s.v).length || '';
+      if (!el) return;
+      // 只统计当前用户可见的条目（非 locked 的）
+      const visible = allMainRows.filter(a => a.sub_cat === s.v && !a.locked).length;
+      el.textContent = visible || '';
     });
   }
   function renderEntries() {
@@ -949,9 +953,9 @@ export function getHomePage(): string {
     const api_key = document.getElementById('ksKey').value.trim();
     const model = document.getElementById('ksModel').value.trim();
     const description = document.getElementById('ksDesc').value.trim();
-    const days = parseInt(document.getElementById('ksDays').value) || 7;
-    const required_credits = parseInt(document.getElementById('ksCredits').value) || 0;
-    const max_claimers = parseInt(document.getElementById('ksMax').value) || 5;
+    const days = Number(document.getElementById('ksDays').value) > 0 ? Number(document.getElementById('ksDays').value) : 7;
+    const required_credits = Number(document.getElementById('ksCredits').value) || 0;
+    const max_claimers = Number(document.getElementById('ksMax').value) || 5;
     const err = document.getElementById('ksErr');
     err.style.color = 'var(--ink-3)'; err.textContent = '提交并测试中…';
     try {

@@ -22,7 +22,6 @@ class ActivityDetailPage extends StatefulWidget {
 class _ActivityDetailPageState extends State<ActivityDetailPage> {
   final ApiService _api = ApiService();
   late Activity _activity;
-  bool _isUpvoted = false;
 
   @override
   void initState() {
@@ -178,7 +177,7 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
           const Divider(height: 20),
           _infoRow('结束时间', _activity.endDate ?? '长期有效'),
           const Divider(height: 20),
-          _infoRow('采集时间', _activity.collectedAt.substring(0, 10)),
+          _infoRow('采集时间', _activity.collectedAt.length >= 10 ? _activity.collectedAt.substring(0, 10) : '未知'),
         ],
       ),
     );
@@ -266,34 +265,6 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
         ),
         child: Row(
           children: [
-            // 点赞
-            GestureDetector(
-              onTap: _handleUpvote,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                decoration: BoxDecoration(
-                  color: _isUpvoted ? AppTheme.accent.withValues(alpha: 0.2) : AppTheme.bgTertiary,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      _isUpvoted ? Icons.arrow_upward : Icons.arrow_upward_outlined,
-                      size: 18,
-                      color: _isUpvoted ? AppTheme.accent : AppTheme.textSecondary,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${_activity.upvotes + (_isUpvoted ? 1 : 0)}',
-                      style: TextStyle(
-                        color: _isUpvoted ? AppTheme.accent : AppTheme.textSecondary,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
             const SizedBox(width: 12),
             // 领取福利按钮
             Expanded(
@@ -315,19 +286,5 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
         ),
       ),
     );
-  }
-
-  Future<void> _handleUpvote() async {
-    if (_isUpvoted) return;
-    try {
-      await _api.upvoteActivity(_activity.id!);
-      setState(() => _isUpvoted = true);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('点赞失败'), backgroundColor: AppTheme.warning),
-        );
-      }
-    }
   }
 }

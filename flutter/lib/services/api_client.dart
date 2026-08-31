@@ -4,7 +4,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 class ApiClient {
-  static const String baseUrl = 'https://apifree-agent-collector.your-subdomain.workers.dev';
+  // TODO: 替换为实际部署的 Workers 域名
+  static String get baseUrl => const String.fromEnvironment('API_BASE_URL', defaultValue: 'https://your-app.pages.dev');
 
   late final Dio _dio;
 

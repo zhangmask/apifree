@@ -21,19 +21,18 @@ class _SubmitPageState extends State<SubmitPage> {
   final _descController = TextEditingController();
   final _urlController = TextEditingController();
 
-  String _category = 'llm';
+  String _category = 'events';
   String _benefitType = 'token';
   bool _isTimeLimited = false;
   DateTime? _endDate;
   bool _isSubmitting = false;
 
   final List<Map<String, String>> _categories = [
-    {'value': 'llm', 'label': '🤖 大模型'},
-    {'value': 'image', 'label': '🎨 图片生成'},
-    {'value': 'video', 'label': '🎬 视频生成'},
-    {'value': 'voice', 'label': '🔊 语音合成'},
-    {'value': 'infra', 'label': '☁️ 基础设施'},
-    {'value': 'other', 'label': '📦 其他'},
+    {'value': 'events', 'label': '活动概览'},
+    {'value': 'products', 'label': '产品推荐'},
+    {'value': 'api', 'label': 'API 福利'},
+    {'value': 'news', 'label': 'AI 资讯'},
+    {'value': 'cases', 'label': '实践案例'},
   ];
 
   final List<Map<String, String>> _benefitTypes = [
@@ -278,7 +277,8 @@ class _SubmitPageState extends State<SubmitPage> {
       final success = await _api.submitActivity({
         'title': _titleController.text,
         'platform': _platformController.text,
-        'category': _category,
+        'main_cat': _category,
+        'sub_cat': _isTimeLimited ? 'short' : 'long',
         'benefit_type': _benefitType,
         'benefit_amount': _amountController.text,
         'description': _descController.text,
@@ -304,7 +304,7 @@ class _SubmitPageState extends State<SubmitPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('网络错误: $e'), backgroundColor: AppTheme.warning),
+          SnackBar(content: const Text('网络错误，请稍后重试'), backgroundColor: AppTheme.warning),
         );
       }
     } finally {

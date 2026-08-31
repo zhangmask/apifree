@@ -7,12 +7,14 @@ class ApiService {
   final ApiClient _client = ApiClient();
 
   /// 获取活动列表
-  /// [source] 来源筛选: official / ugc / x / xiaohongshu
-  /// [category] 分类筛选: llm / image / video / voice / infra
+  /// [source] 来源筛选: official / ugc
+  /// [mainCat] 主类筛选: events / products / api / news / cases
+  /// [subCat] 子类筛选: hackathon / contest / long / short 等
   /// [isVip] VIP用户可看短期活动
   Future<List<Activity>> getActivities({
     String? source,
-    String? category,
+    String? mainCat,
+    String? subCat,
     int limit = 20,
     int offset = 0,
     bool isVip = false,
@@ -22,7 +24,8 @@ class ApiService {
       'offset': offset,
     };
     if (source != null) params['source'] = source;
-    if (category != null) params['category'] = category;
+    if (mainCat != null) params['main_cat'] = mainCat;
+    if (subCat != null) params['sub_cat'] = subCat;
 
     final response = await _client.get('/api/activities', queryParameters: params);
     final data = response.data as Map<String, dynamic>;
@@ -33,20 +36,6 @@ class ApiService {
   /// 用户提交活动
   Future<bool> submitActivity(Map<String, dynamic> body) async {
     final response = await _client.post('/api/activities/submit', data: body);
-    final data = response.data as Map<String, dynamic>;
-    return data['success'] == true;
-  }
-
-  /// 点赞活动
-  Future<bool> upvoteActivity(int activityId) async {
-    final response = await _client.post('/api/activities/$activityId/upvote');
-    final data = response.data as Map<String, dynamic>;
-    return data['success'] == true;
-  }
-
-  /// 手动触发 Agent 采集（仅管理员）
-  Future<bool> triggerAgentCollection() async {
-    final response = await _client.post('/api/agent/run');
     final data = response.data as Map<String, dynamic>;
     return data['success'] == true;
   }
