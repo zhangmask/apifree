@@ -912,6 +912,7 @@ async function handleAdminAdd(request: Request, env: Env): Promise<Response> {
   const mainCat = String(body.main_cat || '');
   const subCat = String(body.sub_cat || '');
   const sourceUrl = String(body.source_url || '').trim();
+  const initialSourceUrl = String(body.initial_source_url || '').trim() || null;
   const description = String(body.description || '').trim();
   const benefitAmount = String(body.benefit_amount || '').trim();
   const benefitType = String(body.benefit_type || 'free_tier');
@@ -941,22 +942,27 @@ async function handleAdminAdd(request: Request, env: Env): Promise<Response> {
       confidence, ai_summary, status, submitted_by,
       content_md, cover_image, extra_data, is_llm_api, tags,
       collected_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).bind(
     'official', sourceUrl, initialSourceUrl, platform, mainCat + '/' + subCat, mainCat, subCat,
     title, description, benefitType, benefitAmount,
     isTimeLimited, null, endDate,
-    1.0, aiSummary, user.id,
+    1.0, aiSummary, 'approved', user.id,
     contentMd, coverImage, extraData, isLlmApi, finalTags,
     new Date().toISOString()
   ).run();
 
-  const newId = result.meta.last_row_id;
+  // D1 Workers runtime: last_row_id is in result.meta, fallback to SELECT
+  const newId = result.meta?.last_row_id
+    || (await env.DB.prepare('SELECT last_insert_rowid() AS id').first())?.id
+    || 0;
 
   // 写审核日志
-  await env.DB.prepare(
-    'INSERT INTO admin_audit_logs (admin_id, admin_name, action, target_id, target_title, detail) VALUES (?, ?, ?, ?, ?, ?)'
-  ).bind(user.id, user.username, 'publish', newId, title, JSON.stringify({ platform, main_cat: mainCat, sub_cat: subCat, source_url: sourceUrl, benefit_amount: benefitAmount })).run();
+  if (newId) {
+    await env.DB.prepare(
+      'INSERT INTO admin_audit_logs (admin_id, admin_name, action, target_id, target_title, detail) VALUES (?, ?, ?, ?, ?, ?)'
+    ).bind(user.id, user.username, 'publish', newId, title, JSON.stringify({ platform, main_cat: mainCat, sub_cat: subCat, source_url: sourceUrl, benefit_amount: benefitAmount })).run();
+  }
 
   return json({ success: true, id: newId, message: '已发布' });
 }
