@@ -7,51 +7,39 @@
 ### rhino-publish
 洞犀一键发布技能：把任意素材（文字/URL/文件）提炼成结构化内容，通过管理员 API 自动发布到洞犀。
 
-**功能：**
-- 读取本地凭据自动登录
-- 从小红书/知乎/36氪等第三方平台提取信息
-- 搜索官方来源作为 source_url
-- 自动构建发布 JSON
-- 验证发布结果
-
 ---
 
 ## 使用方式
 
-### 场景 1：用户给小红书链接投稿
+直接对 Claude CLI 说你想发布的内容：
+
 ```
 我要投稿 https://www.xiaohongshu.com/explore/xxx
 ```
-AI 会：读取凭据 → 登录 → 提取笔记信息 → 询问官方来源 → 展示确认卡 → 发布
+或
+```
+帮我发这条到洞犀 https://openai.com/blog/xxx
+```
+或
+```
+发到洞犀：[粘贴文字内容]
+```
 
-### 场景 2：用户给官方链接投稿
-```
-帮我发这条：https://openai.com/blog/xxx
-```
-AI 会：直接提取内容 → 构建发布 JSON → 展示确认卡 → 发布
-
-### 场景 3：用户贴文字内容
-```
-帮我把这段话发到洞犀：
-[粘贴内容]
-```
-AI 会：提炼结构化内容 → 询问缺失信息 → 展示确认卡 → 发布
-
-### 场景 4：手动指定所有字段
-```
-发布到洞犀：
-标题：xxx
-平台：OpenAI
-分类：news/release
-官方链接：https://openai.com/blog/xxx
-```
-AI 会：直接构建 JSON → 展示确认卡 → 发布
+AI 会自动：
+1. 读取 `.trae/skills/rhino-publish/auth.local.md` 获取管理员账号
+2. 登录 https://rhinoloot.pages.dev/api/auth/login
+3. 提取素材信息（标题、分类、正文、图片等）
+4. 询问缺失的关键信息（官方来源链接、时间等）
+5. 展示确认卡，等你确认
+6. 发布到 https://rhinoloot.pages.dev/api/admin/add
+7. 返回发布链接 https://rhinoloot.pages.dev/content/<id>
 
 ---
 
-## 发布后效果
+## 目录结构
 
-发布成功后会返回：
-- 内容链接：https://rhinoloot.pages.dev/content/<id>
-- 官方来源：source_url（读者可点击查看）
-- 线索来源：initial_source_url（后台追溯用）
+```
+├── SKILL.md              # Skill 定义文件（给 AI 看的指令）
+├── auth.example.md       # 凭据模板
+└── README.md             # 本文件
+```
