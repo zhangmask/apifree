@@ -32,18 +32,17 @@ description: "Distill raw material (text/URL/file) into a structured post and au
 
 #### 场景 A：给 URL → 先判断来源类型
 
-**A1. 官方来源（官网 / 认证公众号）** → 直接提取正文：
-```powershell
-$extractBody = @{ url = "https://..." } | ConvertTo-Json
-[IO.File]::WriteAllText("$env:TEMP\rh_extract.json", $extractBody)
-curl.exe -s -X POST https://rhinoloot.pages.dev/api/extract -H "Content-Type: application/json" --data-binary "@$env:TEMP\rh_extract.json"
-```
-返回：`{ success:true, data:{ url, platform, title, description, cover_image, author, images[], content_html, json_ld } }`
+**A1. 官方来源（官网 / 认证公众号）** → 用浏览器打开页面，提取正文：
+   - 标题：`<title>` 或 `og:title`
+   - 描述/封面：`og:description` / `og:image`
+   - 正文：`<article>` 或 `.article-content` 等正文容器
+   - 图片：`<img>` 标签，优先用 `og:image` 作封面图
+   - 注意：微信公众号/知乎/小红书有反爬，**必须用浏览器抓取**，服务端爬虫会 403
 
 **A2. 第三方平台（小红书/知乎/CSDN/36氪）→ 当作线索，找官方来源：**
 1. 用浏览器打开链接，提取关键信息（标题、活动名、产品名、关键词）
-2. 用搜索引擎或 AI 找到对应的**官方公告或官网**
-3. 用官方 URL 重新调用 `/api/extract` 或浏览器抓取官方页面
+2. 用关键词搜索官方来源（`厂商名 + 官方公告 / press release / blog`）
+3. 找到官方 URL 后，用官方页面发布
 
 **示例**：
 ```
@@ -91,6 +90,7 @@ $body = @{
   description = ".."           # 100~160 字中文简介
   content_md  = ".."           # Markdown 正文（用官方页面正文，转为 Markdown）
   cover_image = ".."           # 封面图 URL（优先用官方页面的 og:image，无则留空）
+  initial_source_url = ".."    # 信息初始来源（可选，如小红书/知乎/36氪等线索链接）
   tags        = @("标签1","标签2")
   source_url  = ".."           # ⚠️ 必须是官方来源链接，不能是转载平台
   # extra_data = @{ ... }      # api/events 板块必看下方规则
@@ -118,6 +118,7 @@ curl.exe -s -X POST https://rhinoloot.pages.dev/api/admin/add -H "Authorization:
 | description | ✅ | 100~160 字中文简介（列表卡片与 ai_summary 兜底都用它） |
 | content_md | | Markdown 正文，≤50000 字。支持：标题/粗斜体/列表/引用/行内代码/代码块/表格/删除线/链接/图片 |
 | cover_image | 推荐 | 封面图 URL（优先 og:image，影响列表卡片缩略图和社交分享预览） |
+| initial_source_url | 可选 | 信息初始来源链接（如小红书/知乎/36氪等线索链接），方便追溯信息源头 |
 | tags | 推荐 | 字符串数组，**只能从白名单选**——后端会静默丢弃白名单外的标签。选 1~4 个最贴切的 |
 | benefit_type | | api 板块：短期→token、长期→credit；其余板块→free_tier |
 | benefit_amount | | 如 "100万 Token"、"$5" |
@@ -263,7 +264,6 @@ https://www.aicrowd.com/challenges/...
 | 400 平台和标题必填 | 字段遗漏 |
 | 发布后标签消失 | 用了白名单外的词 → 只从白名单选 |
 | /api/extract 返回 403 | 目标网站反爬 → 改用浏览器抓取 |
-
 ## auth.local.md 格式
 ```markdown
 email: someone@example.com

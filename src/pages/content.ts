@@ -301,6 +301,7 @@ ${ogImg ? `<meta property="og:image" content="${esc(ogImg)}">
     <span>${a.source === 'ugc' && a.submitter_name ? '投稿 @' + esc(a.submitter_name) : '官方收录'}</span>
     <span>${new Date(a.collected_at).toLocaleDateString('zh-CN')}</span>
     ${a.source_url ? `<a href="${esc(a.source_url)}" target="_blank" rel="noopener">来源链接 ↗</a>` : ''}
+    ${a.initial_source_url ? `<a href="${esc(a.initial_source_url)}" target="_blank" rel="noopener" style="color:var(--ink-3)">信息来源 ↗</a>` : ''}
   </div>
   ${coverImage ? `<img class="cover-img" src="${esc(coverImage)}" alt="${esc(a.title)}" loading="lazy">` : ''}
 

@@ -5,7 +5,8 @@ CREATE TABLE IF NOT EXISTS activities (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   -- 来源
   source TEXT NOT NULL CHECK(source IN ('x', 'xiaohongshu', 'community', 'official', 'ugc')),
-  source_url TEXT NOT NULL,
+  source_url TEXT NOT NULL,              -- 官方来源链接
+  initial_source_url TEXT,               -- 信息初始来源（小红书/知乎/36氪等线索链接，可为空）
   -- 平台信息
   platform TEXT NOT NULL,
   category TEXT NOT NULL,
