@@ -9,124 +9,117 @@ description: "Distill raw material (text/URL/file) into a structured post and au
 
 ---
 
-## ⚠️ 核心原则：官方来源
+## ⚠️ 核心原则
 
-**`source_url` 必须是官方来源，不是转载平台。**
+**官方来源必须由用户提供，AI 不得猜测或编造。**
 
-| 类型 | 是否可作为 source_url | 说明 |
-|---|---|---|
-| 厂商官网 / 官方博客 | ✅ | openai.com/blog, anthropic.com |
-| 厂商认证微信公众号 | ✅ | 带蓝色 V 标的公众号（如云栖社区、机器之心官方）|
-| 小红书笔记 | ❌ | 个人分享，无法验证官方性 |
-| 知乎回答/文章 | ❌ | 个人创作，是二手信息 |
-| CSDN/36氪/量子位转载 | ❌ | 第三方媒体，必须找到原文出处 |
-| 机器之心/InfoQ | ⚠️ | 部分为官方合作，需逐一判断 |
-
-**工作流**：用户给小红书/知乎链接 → 当作**线索**，从中提取信息 → 找到对应的**官方公告或官网**作为 source_url。
+- `source_url`：用户必须明确提供官方链接（官网/官方博客/官方活动页）
+- `initial_source_url`：用户提供的线索链接（小红书/知乎/36氪等）
+- **缺失关键信息时，必须询问用户，禁止直接发布**
 
 ---
 
-## 工作流（5 步）
+## 工作流（6 步）
 
 ### 第 1 步：获取素材
 
-#### 场景 A：给 URL → 先判断来源类型
+用户可能提供：
+- **场景 A**：直接给文字内容 → 直接使用
+- **场景 B**：给 URL（小红书/知乎/36氪等）→ 提取信息，**但需要用户提供官方来源**
+- **场景 C**：给本地文件 → 读取
+- **场景 D**：给官方链接 → 直接提取
 
-**A1. 官方来源（官网 / 认证公众号）** → 用浏览器打开页面，提取正文：
-   - 标题：`<title>` 或 `og:title`
-   - 描述/封面：`og:description` / `og:image`
-   - 正文：`<article>` 或 `.article-content` 等正文容器
-   - 图片：`<img>` 标签，优先用 `og:image` 作封面图
-   - 注意：微信公众号/知乎/小红书有反爬，**必须用浏览器抓取**，服务端爬虫会 403
-
-**A2. 第三方平台（小红书/知乎/CSDN/36氪）→ 当作线索，找官方来源：**
-1. 用浏览器打开链接，提取关键信息（标题、活动名、产品名、关键词）
-2. 用关键词搜索官方来源（`厂商名 + 官方公告 / press release / blog`）
-3. 找到官方 URL 后，用官方页面发布
-
-**示例**：
+**如果是第三方平台链接，必须向用户确认官方来源：**
 ```
-用户给小红书链接 → 提取到「Google 宣布 Gemini 2.0 免费额度」
-→ 搜索「Google Gemini 2.0 official announcement」
-→ 找到 https://blog.google/technology/ai/google-gemini-20/
-→ 用官方 URL 发布
+我收到了这条小红书/知乎链接，但这是线索来源，不是官方来源。
+请提供官方公告页面链接（如厂商官网、官方博客、活动页）。
 ```
 
-#### 场景 B：用户直接贴文字 → 原文使用
-#### 场景 C：给本地文件路径 → 读取
-#### 场景 D：素材缺关键事实（如没写截止日期）→ 标注"素材未提供"，**禁止编造**
+### 第 2 步：提取并确认信息
 
----
+从用户提供的素材中提取以下信息，**缺失的字段必须询问用户**：
 
-### 第 2 步：提炼为发布 JSON 并确认
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `platform` | ✅ | 平台/厂商名（如 OpenAI、Greptile） |
+| `title` | ✅ | 标题 |
+| `main_cat / sub_cat` | ✅ | 分类（见下方映射） |
+| `description` | ✅ | 100~160 字简介 |
+| `source_url` | ✅ | **官方来源链接**（必须由用户提供） |
+| `initial_source_url` | 可选 | 线索来源（小红书/知乎等） |
+| `content_md` | 推荐 | Markdown 正文 |
+| `cover_image` | 可选 | 封面图 URL |
+| `tags` | 可选 | 标签 |
+| `end_date` | 活动必填 | 截止日期 YYYY-MM-DD |
+| `benefit_amount` | 可选 | 福利金额 |
 
-按下方《字段规范》生成完整 JSON，向用户展示确认卡：标题 / 分类 / 标签 / 简介 / 正文预览（前 200 字）。
-用户本次或历史消息中明确说过"直接发 / 不用确认" → 跳过确认直接进入第 3 步。
+**如果缺少关键信息（如时间、官方链接），立即询问用户：**
+```
+还需要以下信息才能发布：
+1. 官方来源链接是什么？（如 https://www.xxx.com/event）
+2. 活动截止时间是什么时候？（YYYY-MM-DD）
+3. 是否有封面图 URL？
+```
 
 ### 第 3 步：鉴权
-1. 读取同目录 `auth.local.md`（格式见文末）取 email / password。文件缺失或为空 → 向用户询问一次管理员账号，写入该文件再继续（该文件名匹配 `.gitignore` 的 `*.local.md` 规则，不会被提交）。询问时如果同目录存在 `auth.example.md`，提示用户可自行复制填写。
+1. 读取同目录 `auth.local.md`（格式见文末）取 email / password。文件缺失或为空 → 向用户询问一次管理员账号，写入该文件再继续。
 2. API 登录：
    ```powershell
    [IO.File]::WriteAllText("$env:TEMP\rh_login.json", '{"email":"<email>","password":"<password>"}')
    curl.exe -s -X POST https://rhinoloot.pages.dev/api/auth/login -H "Content-Type: application/json" --data-binary "@$env:TEMP\rh_login.json"
    ```
-   成功 → 记下 `.token`（JWT，约 30 天有效），并确认响应 `user.is_admin` 为 1，否则无发布权限。登录后无需缓存 token，每次发布前重新登录即可（一次请求的开销，换来永不过期）。
-3. 登录失败（改密等）→ Plan B 浏览器辅助鉴权：调用 TRAE-browseruse 打开 https://rhinoloot.pages.dev/admin ，用 browser_waiting_for_user_interaction 让用户手动登录，完成后在页面执行 `localStorage.getItem('apifree_token')` 取 token，继续第 4 步。
+   成功 → 记下 `.token`，并确认响应 `user.is_admin` 为 1。
+3. 登录失败 → Plan B 浏览器辅助鉴权。
 
-### 多管理员说明
-- 本技能随仓库分发，但**凭据不入库**：每位管理员在本机首次使用时，AI 会询问一次账号并写入本机 `auth.local.md`（或手动复制 `auth.example.md` 改名填写），之后免问。
-- 一台机器一份凭据；多人共用一台机器时不要共用凭据文件，各自走 Plan B 浏览器辅助鉴权（登录的是谁，就以谁的身份发布）。
-- 发布归属：后端会记录 `submitted_by`（发布者 id）与审计日志，谁登录就以谁的账号发布、谁担责。
-- 权限差异：admin_level 1 普通管理员可发布/删除；admin_level 2 超级管理员额外可管理管理员列表。发布技能对两者等价。
+### 第 4 步：构建发布 JSON 并确认
 
-### 第 4 步：发布
-**PowerShell 下 JSON 一律先写入临时文件再 `--data-binary`，禁止用 -d 内联（转义必坏）。推荐 hashtable + ConvertTo-Json：**
+**向用户展示确认卡，等待确认后再发布：**
+
+```
+=== 发布确认 ===
+标题：{title}
+分类：{main_cat}/{sub_cat}
+官方来源：{source_url}
+线索来源：{initial_source_url}
+简介：{description}
+正文预览：{content_md 前 200 字}
+
+是否确认发布？回复"确认"或直接说"发"
+```
+
+**用户未确认前，禁止发布。**
+
+### 第 5 步：发布
 ```powershell
 $body = @{
-  platform    = ".."           # 来源平台/厂商名
-  title       = ".."           # 中文为主、≤50 字
-  main_cat    = ".."           # events/products/api/news/cases
-  sub_cat     = ".."           # 见下方分类映射
-  description = ".."           # 100~160 字中文简介
-  content_md  = ".."           # Markdown 正文（用官方页面正文，转为 Markdown）
-  cover_image = ".."           # 封面图 URL（优先用官方页面的 og:image，无则留空）
-  initial_source_url = ".."    # 信息初始来源（可选，如小红书/知乎/36氪等线索链接）
-  tags        = @("标签1","标签2")
-  source_url  = ".."           # ⚠️ 必须是官方来源链接，不能是转载平台
-  # extra_data = @{ ... }      # api/events 板块必看下方规则
+  platform = "..."
+  title = "..."
+  main_cat = "..."
+  sub_cat = "..."
+  description = "..."
+  source_url = "..."        # 官方来源
+  initial_source_url = "..." # 线索来源
+  content_md = "..."
+  cover_image = "..."        # 可选
+  tags = @("标签1","标签2")  # 可选
+  end_date = "..."           # 可选，活动必填
 } | ConvertTo-Json -Depth 5
 [IO.File]::WriteAllText("$env:TEMP\rh_pub.json", $body)
-$tok = "<token>"
-curl.exe -s -X POST https://rhinoloot.pages.dev/api/admin/add -H "Authorization: Bearer $tok" -H "Content-Type: application/json" --data-binary "@$env:TEMP\rh_pub.json"
+curl.exe -s -X POST https://rhinoloot.pages.dev/api/admin/add \
+  -H "Authorization: Bearer $tok" \
+  -H "Content-Type: application/json" \
+  --data-binary "@$env:TEMP\rh_pub.json"
 ```
-成功响应：`{"success":true,"id":N,"message":"已发布"}`
 
-### 第 5 步：验证与汇报
-- `curl.exe -s https://rhinoloot.pages.dev/api/content/<id>` 应返回 `success:true`
-- 汇报用户：标题 + 链接 https://rhinoloot.pages.dev/content/<id> + 分类 + 标签
-- 发错可撤：`POST /api/admin/delete`，body `{"activity_id":N}`（同一 Bearer token）
+如果 `/api/admin/add` 返回 500，降级使用 `/api/activities/submit`。
+
+### 第 6 步：验证与汇报
+- 验证：`curl.exe -s https://rhinoloot.pages.dev/api/content/<id>`
+- 汇报：标题 + 链接 + 分类 + 标签
 
 ---
 
-## 字段规范（/api/admin/add body）
-
-| 字段 | 必填 | 规范 |
-|---|---|---|
-| platform | ✅ | 来源平台/厂商名（如 OpenAI、GitHub、量子位） |
-| title | ✅ | 中文为主、信息量足，≤50 字 |
-| main_cat / sub_cat | ✅ | 见分类映射；后端严格校验，拼错即 400 |
-| description | ✅ | 100~160 字中文简介（列表卡片与 ai_summary 兜底都用它） |
-| content_md | | Markdown 正文，≤50000 字。支持：标题/粗斜体/列表/引用/行内代码/代码块/表格/删除线/链接/图片 |
-| cover_image | 推荐 | 封面图 URL（优先 og:image，影响列表卡片缩略图和社交分享预览） |
-| initial_source_url | 可选 | 信息初始来源链接（如小红书/知乎/36氪等线索链接），方便追溯信息源头 |
-| tags | 推荐 | 字符串数组，**只能从白名单选**——后端会静默丢弃白名单外的标签。选 1~4 个最贴切的 |
-| benefit_type | | api 板块：短期→token、长期→credit；其余板块→free_tier |
-| benefit_amount | | 如 "100万 Token"、"$5" |
-| ai_summary | | 不填则自动取 description 前 160 字；按下方推荐格式生成更佳 |
-| end_date | | YYYY-MM-DD，无则省略 |
-| source_url | ✅ | ⚠️ **必须是官方来源**，见上方来源判断表 |
-| is_llm_api | | api 板块且为 LLM API 时传 true |
-| extra_data | | 见下方规则 |
+## 字段规范
 
 ### 分类映射
 | main_cat | 板块 | sub_cat |
@@ -137,132 +130,38 @@ curl.exe -s -X POST https://rhinoloot.pages.dev/api/admin/add -H "Authorization:
 | news | AI 资讯 | release 模型发布 / industry 行业动态 |
 | cases | 实践案例 | practice 实战 / tutorial 教程 |
 
-判定原则：有赛程/截止→events；产品或工具→products；送额度/免费 API→api；新闻/发布/融资→news；教程/经验→cases。两可时在确认卡给用户二选一。
-
-### 标签白名单（按板块，白名单外一律无效）
+### 标签白名单
 - events：有奖金、免费参赛、学生可参赛、团队参赛、线上举办、线下举办、国际赛事、国内赛事、提供算力、新手友好、就业机会
 - products：免费、开源、图像生成、视频生成、语音合成、多模态、Agent、RAG、微调、代码助手、浏览器插件、桌面应用、移动端、国产
 - api：送 Token、免费额度、无需绑卡、新用户专享、学生认证、开源模型、国产模型、国际模型
 - news：开源发布、技术突破、融资动态、政策监管、模型评测、行业分析、AI 安全
 - cases：入门级、进阶、完整项目、提示词、工作流、本地部署、避坑指南、效率提升
 
-### ai_summary 推荐格式（供 AI 爬虫 GEO 摘要）
-`标题：<title>；分类：<板块>/<子类中文名>；平台：<platform>；来源：<source_url>；标签：官方、<tags>；要点：<2~3 个核心事实>`
-
-### extra_data 规则（api 板块必看）
-- api/short **必填**：token_amount、model、concurrency、rpm（素材没给就问用户，禁止编造）
-- api/long **必填**：benefit_note
-- events 可选：reg_start、reg_end、event_start、event_end、organizer、prize_pool、prize_detail、eligibility、custom_tags
-
 ---
 
-## 各平台来源判断与抓取策略（第 1 步详解）
+## 信息来源处理规则
 
-### 第三方平台 → 不能直接作为 source_url，只能当作线索
+### 用户提供的链接类型判断
 
-**小红书 / 知乎 / CSDN / 36氪 / 机器之心**：
-1. 浏览器打开链接，提取关键信息（活动名、产品名、厂商名、关键词）
-2. 用关键词搜索官方来源（`厂商名 + 官方公告 / press release / blog`）
-3. 找到官方 URL 后用官方页面发布
-
-**示例**：
-```
-用户：帮我发这条小红书 → [小红书链接]
-→ 提取到：Kaggle 有 AI 黑客松活动
-→ 搜索：Kaggle hackathon 2026 official
-→ 找到：https://www.kaggle.com/competitions
-→ 用 Kaggle 官方页面发布，source_url = kaggle.com
-```
-
-### 微信公众号 → 需判断是否认证官方号
-
-**可接受的公众号**（认证机构/企业，带蓝色 V）：
-- 云栖社区（阿里云官方）
-- 机器之心（AI 垂直媒体，合作发布）
-- 各厂商官方公众号（如 OpenAI 中国代理、智谱AI 等）
-
-**不可接受**：
-- 个人认证公众号
-- 未认证公众号
-- 搬运号、资讯号（如"AI资讯速递"、"每日AI"等）
-
-判断方法：查看公众号认证信息，确认主体是否为厂商官方。
-
-### 官方来源（可直接使用）
-
-**厂商官网 / 官方博客**：
-```
-https://openai.com/blog/...
-https://blog.google/technology/ai/...
-https://www.anthropic.com/news/...
-https://huggingface.co/blog/...
-https://developer.nvidia.com/blog/...
-```
-
-**官方公告页 / 活动页**：
-```
-https://www.kaggle.com/competitions/...
-https://competitions.analyticsvidhya.com/...
-https://www.aicrowd.com/challenges/...
-```
-
----
-
-## 正文转 Markdown 规则
-
-抓取到 HTML 正文后，转为 Markdown 再填入 `content_md`：
-
-| HTML | → Markdown |
+| 链接类型 | 处理方式 |
 |---|---|
-| `<h1>...</h1>` | `# ...` |
-| `<h2>...</h2>` | `## ...` |
-| `<h3>...</h3>` | `### ...` |
-| `<p>...</p>` | `...\n\n` |
-| `<strong>/<b>` | `**...**` |
-| `<em>/<i>` | `*...*` |
-| `<a href="url">text</a>` | `[text](url)` |
-| `<img src="url">` | `![alt](url)` |
-| `<code>` | `` `code` `` |
-| `<pre><code>...</code></pre>` | `` ```...``` `` |
-| `<blockquote>` | `> ...` |
-| `<li>` | `- ...` |
-| `<hr>` | `---` |
+| 厂商官网 / 官方博客 | ✅ 可作为 source_url |
+| 认证公众号文章 | ⚠️ 需确认是官方号，可作为 source_url |
+| 小红书笔记 | ❌ 只能作为 initial_source_url，必须找官方来源 |
+| 知乎回答/文章 | ❌ 只能作为 initial_source_url，必须找官方来源 |
+| CSDN/36氪/机器之心转载 | ❌ 只能作为 initial_source_url，必须找官方来源 |
 
-清理步骤：
-1. 去掉 `<script>` 和 `<style>` 标签及其内容
-2. 去掉所有 class/id/style 属性
-3. 转义 `<` `>` 为 `&lt;` `&gt;`（但保留 Markdown 语法字符）
-4. 多个连续空行合并为一个
-5. 截断到 50000 字符
+### 询问用户的模板
+
+当用户提供第三方平台链接时：
+```
+收到小红书/知乎链接，这是线索来源。
+请提供官方活动页面链接（如厂商官网公告、官方活动页）。
+如果没有，我可以帮你搜索，但需要你确认哪个是官方来源。
+```
 
 ---
 
-## 图片处理（封面图 + 正文图片）
-
-**封面图**：优先用抓取到的 `og:image` URL 直接填入 `cover_image` 字段。
-
-**正文图片**：
-- 在线图片直接保留原 URL（`https://...`）
-- 本地图片需先上传：
-  ```powershell
-  curl.exe -s -X POST https://rhinoloot.pages.dev/api/upload \
-    -H "Authorization: Bearer $tok" \
-    -H "Content-Type: image/png" \
-    --data-binary "@C:\path\img.png"
-  # → {"success":true,"url":"/media/img/<uid>/<key>.png"}
-  ```
-  限制：≤1MB，支持 png/jpg/webp/gif。上传后把 URL 替换进 Markdown。
-
----
-
-## 常见错误
-| 响应 | 原因 → 处理 |
-|---|---|
-| 401 未登录 | token 失效 → 回第 3 步重新登录 |
-| 403 无权限 | 账号非管理员 → 换管理员账号 |
-| 400 请选择正确的分类 | main_cat/sub_cat 拼错 → 对照映射表 |
-| 400 平台和标题必填 | 字段遗漏 |
-| 发布后标签消失 | 用了白名单外的词 → 只从白名单选 |
 ## auth.local.md 格式
 ```markdown
 email: someone@example.com
