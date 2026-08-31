@@ -14,15 +14,44 @@
 - 自动构建发布 JSON
 - 验证发布结果
 
-**使用方式：**
-```bash
-claude -p "用 rhino-publish skill 发布这条小红书笔记：https://..."
-```
+---
 
-## 目录结构
+## 使用方式
 
+### 场景 1：用户给小红书链接投稿
 ```
-├── SKILL.md              # Skill 定义文件
-├── auth.example.md       # 凭据模板
-└── README.md
+我要投稿 https://www.xiaohongshu.com/explore/xxx
 ```
+AI 会：读取凭据 → 登录 → 提取笔记信息 → 询问官方来源 → 展示确认卡 → 发布
+
+### 场景 2：用户给官方链接投稿
+```
+帮我发这条：https://openai.com/blog/xxx
+```
+AI 会：直接提取内容 → 构建发布 JSON → 展示确认卡 → 发布
+
+### 场景 3：用户贴文字内容
+```
+帮我把这段话发到洞犀：
+[粘贴内容]
+```
+AI 会：提炼结构化内容 → 询问缺失信息 → 展示确认卡 → 发布
+
+### 场景 4：手动指定所有字段
+```
+发布到洞犀：
+标题：xxx
+平台：OpenAI
+分类：news/release
+官方链接：https://openai.com/blog/xxx
+```
+AI 会：直接构建 JSON → 展示确认卡 → 发布
+
+---
+
+## 发布后效果
+
+发布成功后会返回：
+- 内容链接：https://rhinoloot.pages.dev/content/<id>
+- 官方来源：source_url（读者可点击查看）
+- 线索来源：initial_source_url（后台追溯用）
