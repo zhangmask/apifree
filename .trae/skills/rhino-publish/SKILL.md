@@ -263,7 +263,6 @@ https://www.aicrowd.com/challenges/...
 | 400 请选择正确的分类 | main_cat/sub_cat 拼错 → 对照映射表 |
 | 400 平台和标题必填 | 字段遗漏 |
 | 发布后标签消失 | 用了白名单外的词 → 只从白名单选 |
-| /api/extract 返回 403 | 目标网站反爬 → 改用浏览器抓取 |
 ## auth.local.md 格式
 ```markdown
 email: someone@example.com
