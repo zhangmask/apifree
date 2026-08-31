@@ -520,6 +520,7 @@ export function getSubmitPage(): string {
 
     document.getElementById('app').innerHTML = html;
     buildMdToolbar();
+    bindPasteHandler();
     renderPeriods();
     bindDraftEvents();
     subOfferDraft();
@@ -565,6 +566,107 @@ export function getSubmitPage(): string {
     }
     el.focus();
     onMdInput(el);
+  }
+
+  // ===== 粘贴处理：图片/视频自动上传 =====
+  function bindPasteHandler() {
+    const md = document.getElementById('fMd');
+    if (!md) return;
+    md.addEventListener('paste', function(e) {
+      const items = (e.clipboardData || e.originalEvent?.clipboardData).items;
+      let hasImage = false;
+      for (const item of items) {
+        // 处理剪贴板图片（截图、复制的图片）
+        if (item.type.startsWith('image/')) {
+          e.preventDefault();
+          hasImage = true;
+          const file = item.getAsFile();
+          if (file) uploadPastedImage(file);
+        }
+      }
+      // 如果剪贴板有图片，不处理默认粘贴行为
+      if (hasImage) return;
+      // 否则正常粘贴文本（包含 URL 会自动识别）
+      handlePasteText(e);
+    });
+    // 拖拽文件到编辑器
+    md.addEventListener('drop', function(e) {
+      e.preventDefault();
+      const files = e.dataTransfer.files;
+      if (files.length === 0) return;
+      for (const file of files) {
+        if (file.type.startsWith('image/')) {
+          uploadPastedImage(file);
+        } else if (file.type.startsWith('video/')) {
+          insertMd('[视频文件: ' + esc(file.name) + ']\n');
+          toast('视频文件已插入（请提供在线链接）');
+        } else {
+          insertMd('[文件: ' + esc(file.name) + ']\n');
+        }
+      }
+    });
+    // 阻止默认拖拽行为（避免浏览器打开文件）
+    md.addEventListener('dragover', function(e) { e.preventDefault(); });
+  }
+
+  async function uploadPastedImage(file) {
+    toast('上传中…');
+    try {
+      const blob = await compressImageFile(file);
+      if (blob.size > 1024 * 1024) { toast('图片超过 1MB'); return; }
+      const r = await fetch('/api/upload', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': blob.type || 'image/webp' },
+        body: blob
+      }).then(r => r.json());
+      if (!r.success) { toast(r.error || '上传失败'); return; }
+      // 插入 Markdown 图片语法
+      const md = document.getElementById('fMd');
+      if (md) {
+        const text = '\n![图片](' + r.url + ')\n';
+        const s = md.selectionStart || md.value.length;
+        md.value = md.value.slice(0, s) + text + md.value.slice(s);
+        md.selectionStart = md.selectionEnd = s + text.length;
+        md.focus();
+        mdInput(md);
+        updatePreview();
+      }
+      toast('图片已上传');
+    } catch(err) {
+      toast('上传失败');
+    }
+  }
+
+  function handlePasteText(e) {
+    // 粘贴后检查是否有 URL，提示用户
+    const text = (e.clipboardData || e.originalEvent?.clipboardData).getData('text/plain');
+    if (!text) return;
+    // 检测视频平台 URL
+    const videoPatterns = [
+      { regex: /https?:\/\/www\.youtube\.com\/watch\?v=([^&\s]+)/, placeholder: '[YouTube 视频]($1)' },
+      { regex: /https?:\/\/v\.weibo\.com\/\d+\/([^#\s]+)/, placeholder: '[微博视频]($1)' },
+      { regex: /https?:\/\/(?:www\.)?bilibili\.com\/video\/([^#\s]+)/, placeholder: '[B站视频]($1)' },
+      { regex: /https?:\/\/(?:www\.)?xiaohongshu\.com\/discovery\/item\/([^#\s]+)/, placeholder: '[小红书笔记]($1)' },
+    ];
+    for (const vp of videoPatterns) {
+      const m = text.match(vp.regex);
+      if (m) {
+        // 插入链接
+        const md = document.getElementById('fMd');
+        if (md) {
+          const s = md.selectionStart || md.value.length;
+          const text2 = '\n' + vp.placeholder.replace('$1', m[1]) + '\n';
+          md.value = md.value.slice(0, s) + text2 + md.value.slice(s);
+          md.selectionStart = md.selectionEnd = s + text2.length;
+          md.focus();
+          mdInput(md);
+          updatePreview();
+        }
+        toast('已插入视频链接');
+        return;
+      }
+    }
+    // 普通文本粘贴，让浏览器默认处理
   }
 
   // ===== 实时预览 =====
