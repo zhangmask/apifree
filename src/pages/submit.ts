@@ -254,40 +254,28 @@ export function getSubmitPage(): string {
       <button class="ai-modal-close" onclick="closeAiModal()">×</button>
     </div>
     <div class="ai-modal-body">
-      <p>把内容交给 AI 处理，自动提炼成结构化投稿。</p>
+      <p>我们提供了 AI 投稿 Skill，可以帮你自动提炼内容、填写表单。</p>
 
       <div class="hint-box">
-        <h4>使用方法</h4>
-        <p style="margin:0;font-size:13px;color:var(--ink-2)">
-          1. 把小红书/知乎/任意链接或文字粘贴到下方<br>
-          2. 点击「AI 提炼」生成投稿草稿<br>
-          3. 确认信息后手动发布
+        <h4>如何使用</h4>
+        <p style="margin:0;font-size:13px;color:var(--ink-2);line-height:1.8">
+          1. 下载我们的 Skill<br>
+          2. 用 Claude CLI 或其他 AI 工具<br>
+          3. 输入小红书/知乎链接，AI 自动提炼并发布
         </p>
       </div>
 
-      <div class="field" style="margin-bottom:12px">
-        <label>粘贴内容 <span class="hint">支持链接或文字</span></label>
-        <textarea id="aiInput" style="min-height:100px;font-size:13px;padding:10px;border:1px solid var(--rule);background:var(--surface-2);color:var(--ink);resize:vertical;font-family:inherit" placeholder="粘贴小红书/知乎链接，或直接粘贴文字内容…"></textarea>
-      </div>
-
-      <div id="aiResult" style="display:none;margin-bottom:12px">
-        <div class="hint-box" style="background:rgba(92,122,74,.06);border-color:rgba(92,122,74,.2)">
-          <h4 style="color:var(--moss)">✨ AI 已提炼</h4>
-          <div id="aiResultContent" style="font-size:13px;color:var(--ink-2);line-height:1.7"></div>
-        </div>
-      </div>
-
-      <p style="font-size:12px;color:var(--ink-4)">
-        💡 想体验完整 AI 投稿流程？下载我们的 Skill：
-        <a class="github-link" href="https://github.com/zhangmask/rhinoloot_skills" target="_blank" rel="noopener">
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-          github.com/zhangmask/rhinoloot_skills
-        </a>
+      <p style="font-size:12px;color:var(--ink-4);margin-top:16px">
+        💡 在本页手动投稿也可以，上传封面图、填写信息即可发布
       </p>
+
+      <a class="github-link" href="https://github.com/zhangmask/rhinoloot_skills" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border:1px solid var(--rule);border-radius:8px;text-decoration:none;color:var(--ink);margin-top:8px;font-size:13px">
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        下载 Skills → github.com/zhangmask/rhinoloot_skills
+      </a>
     </div>
     <div class="ai-modal-footer">
       <button class="btn btn-ghost" onclick="closeAiModal()">关闭</button>
-      <button class="btn" onclick="aiExtract()">✦ AI 提炼</button>
     </div>
   </div>
 </div>
@@ -927,105 +915,9 @@ export function getSubmitPage(): string {
   // ===== AI 帮忙弹窗 =====
   function openAiModal() {
     document.getElementById('aiModal').classList.add('show');
-    document.getElementById('aiInput').focus();
   }
   function closeAiModal() {
     document.getElementById('aiModal').classList.remove('show');
-    document.getElementById('aiResult').style.display = 'none';
-  }
-  // ===== AI 帮忙弹窗 =====
-  function openAiModal() {
-    document.getElementById('aiModal').classList.add('show');
-    document.getElementById('aiInput').focus();
-  }
-  function closeAiModal() {
-    document.getElementById('aiModal').classList.remove('show');
-    document.getElementById('aiResult').style.display = 'none';
-  }
-  function aiExtract() {
-    const input = document.getElementById('aiInput').value.trim();
-    if (!input) { toast('请先粘贴内容'); return; }
-    const isUrl = /^https?:\/\//.test(input);
-    let resultHtml = '';
-    if (isUrl) {
-      resultHtml = '<div class="hint-box">' +
-        '<h4>📎 检测到链接</h4>' +
-        '<p style="margin:8px 0">请打开以下链接，手动提取信息：</p>' +
-        '<p><a href="' + esc(input) + '" target="_blank" rel="noopener" style="color:var(--accent)">' + esc(input.slice(0, 80)) + (input.length > 80 ? '…' : '') + '</a></p>' +
-        '<ul style="font-size:13px;color:var(--ink-2);margin:12px 0 8px 16px">' +
-          '<li>提取标题、描述、图片</li>' +
-          '<li>找到<strong>官方来源</strong>（厂商官网/官方博客）</li>' +
-          '<li>把内容粘贴回下方「填入表单」</li>' +
-        '</ul>' +
-        '<p style="font-size:12px;color:var(--ink-4)">💡 第三方平台是线索来源，不是官方来源</p>' +
-      '</div>' +
-      '<div class="field" style="margin-top:12px">' +
-        '<label>粘贴提取后的内容</label>' +
-        '<textarea id="aiResultInput" style="min-height:80px;font-size:13px;padding:10px;border:1px solid var(--rule);background:var(--surface-2);color:var(--ink);resize:vertical;font-family:inherit;margin-top:4px" placeholder="粘贴标题、简介、正文…"></textarea>' +
-        '<button class="btn" onclick="aiFillForm()" style="margin-top:8px;font-size:12px;padding:6px 16px">填入表单</button>' +
-      '</div>';
-    } else {
-      const lines = input.split('\n').filter(l => l.trim());
-      let title = '', desc = '', md = '';
-      for (const line of lines) {
-        const clean = line.trim();
-        if (clean.startsWith('#')) { title = clean.replace(/^#+\s*/, ''); break; }
-        if (clean.length < 60 && !clean.includes('：') && !clean.includes(':') && !clean.includes('http')) { title = clean; break; }
-      }
-      for (const line of lines) {
-        const clean = line.trim();
-        if (/^(简介|描述|说明|summary|desc)[：:]/i.test(clean)) { desc = clean.replace(/^(简介|描述|说明|summary|desc)[：:]\s*/i, ''); break; }
-      }
-      md = lines.filter(l => { const c=l.trim(); return c!==title && !c.startsWith('简介') && !c.startsWith('描述') && !c.startsWith('说明'); }).join('\n').trim();
-      if (!md && lines.length > 1) md = lines.slice(title ? 1 : 0).join('\n').trim();
-      if (!desc && lines.length > 1) desc = lines.slice(title ? 1 : 0, title ? 4 : 3).join(' ').slice(0, 160);
-      resultHtml = '<div class="hint-box">' +
-        '<h4>✨ AI 提炼结果</h4>' +
-        '<div style="margin-top:8px;font-size:13px;color:var(--ink-2)">' +
-          '<p style="margin:4px 0"><b>建议标题：</b>' + esc(title || '（请手动填写）') + '</p>' +
-          '<p style="margin:4px 0"><b>建议简介：</b>' + esc((desc || '').slice(0, 160)) + (desc && desc.length > 160 ? '…' : '') + '</p>' +
-          '<p style="margin:4px 0"><b>建议正文：</b><br>' + esc(md.slice(0, 300)) + (md.length > 300 ? '…' : '') + '</p>' +
-        '</div>' +
-      '</div>' +
-      '<div class="field" style="margin-top:12px">' +
-        '<label>或粘贴链接（会提示操作步骤）</label>' +
-        '<input id="aiUrlInput" type="url" placeholder="https://..." style="margin-top:4px">' +
-        '<button class="btn btn-ghost" onclick="aiExtractUrl()" style="margin-top:6px;font-size:12px;padding:5px 12px">解析链接</button>' +
-      '</div>';
-    }
-    document.getElementById('aiResultContent').innerHTML = resultHtml;
-    document.getElementById('aiResult').style.display = 'block';
-    toast('已分析');
-  }
-  function aiFillForm() {
-    const input = document.getElementById('aiResultInput')?.value?.trim();
-    if (!input) { toast('请先粘贴内容'); return; }
-    const lines = input.split('\n').filter(l => l.trim());
-    let title = '', desc = '', md = '';
-    for (const line of lines) {
-      const clean = line.trim();
-      if (clean.startsWith('#')) { title = clean.replace(/^#+\s*/, ''); break; }
-      if (clean.length < 60 && !clean.includes('：') && !clean.includes(':') && !clean.includes('http')) { title = clean; break; }
-    }
-    for (const line of lines) {
-      const clean = line.trim();
-      if (/^(简介|描述|说明|summary|desc)[：:]/i.test(clean)) { desc = clean.replace(/^(简介|描述|说明|summary|desc)[：:]\s*/i, ''); break; }
-    }
-    md = lines.filter(l => { const c=l.trim(); return c!==title && !c.startsWith('简介') && !c.startsWith('描述') && !c.startsWith('说明'); }).join('\n').trim();
-    if (!md && lines.length > 1) md = lines.slice(title ? 1 : 0).join('\n').trim();
-    if (!desc && lines.length > 1) desc = lines.slice(title ? 1 : 0, title ? 4 : 3).join(' ').slice(0, 160);
-    const fTitle = document.getElementById('fTitle');
-    const fDesc = document.getElementById('fDesc');
-    const fMd = document.getElementById('fMd');
-    if (fTitle && title) fTitle.value = title;
-    if (fDesc && desc) fDesc.value = desc;
-    if (fMd && md) { fMd.value = md; mdInput(fMd); updatePreview(); }
-    closeAiModal();
-    toast('已填入 ' + (title ? '标题' : '') + (desc ? '、简介' : '') + (md ? '、正文' : ''));
-  }
-  function aiExtractUrl() {
-    const url = document.getElementById('aiUrlInput')?.value?.trim();
-    if (url) { document.getElementById('aiInput').value = url; aiExtract(); }
   }
   function toast(msg) { const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2200); }
 
