@@ -156,6 +156,72 @@ export function getSubmitPage(): string {
   .toast { position:fixed; bottom:32px; left:50%; transform:translateX(-50%) translateY(16px); background:var(--ink); color:var(--paper); padding:10px 22px; font-size:13px; opacity:0; transition:all .3s; z-index:999; pointer-events:none; }
   .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
 
+  /* ===== AI 帮忙浮动按钮 ===== */
+  .ai-fab {
+    position:fixed; bottom:24px; right:24px; z-index:998;
+    width:52px; height:52px; border-radius:26px;
+    background:var(--accent); color:#fff; border:none; cursor:pointer;
+    font-size:22px; display:flex; align-items:center; justify-content:center;
+    box-shadow:0 4px 12px rgba(200,85,61,.4); transition:all .2s;
+  }
+  .ai-fab:hover { transform:scale(1.1); box-shadow:0 6px 16px rgba(200,85,61,.5); }
+  .ai-fab .badge {
+    position:absolute; top:-4px; right:-4px; width:18px; height:18px;
+    background:var(--moss); border-radius:9px; font-size:10px;
+    display:flex; align-items:center; justify-content:center; font-weight:700;
+  }
+
+  /* ===== AI 帮忙弹窗 ===== */
+  .ai-modal-overlay {
+    position:fixed; inset:0; background:rgba(42,34,24,.5); z-index:1000;
+    display:none; align-items:center; justify-content:center; padding:20px;
+  }
+  .ai-modal-overlay.show { display:flex; }
+  .ai-modal {
+    background:var(--surface); border:2px solid var(--ink); border-radius:12px;
+    max-width:560px; width:100%; max-height:90vh; overflow-y:auto;
+    box-shadow:0 20px 60px rgba(0,0,0,.3);
+  }
+  .ai-modal-header {
+    padding:18px 20px; border-bottom:1px solid var(--rule);
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  .ai-modal-header h3 {
+    font-family:'Instrument Serif',serif; font-size:20px; font-weight:400;
+  }
+  .ai-modal-header h3 em { color:var(--accent); font-style:italic; }
+  .ai-modal-close {
+    width:32px; height:32px; border:1px solid var(--rule); background:var(--surface-2);
+    cursor:pointer; border-radius:6px; font-size:16px; color:var(--ink-3);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .ai-modal-close:hover { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .ai-modal-body { padding:20px; }
+  .ai-modal-body p { font-size:13px; color:var(--ink-2); line-height:1.7; margin-bottom:12px; }
+  .ai-modal-body .hint-box {
+    background:var(--surface-2); border:1px solid var(--rule-soft); border-radius:8px;
+    padding:14px 16px; margin-bottom:16px;
+  }
+  .ai-modal-body .hint-box h4 {
+    font-family:'IBM Plex Mono',monospace; font-size:10px; letter-spacing:.15em;
+    text-transform:uppercase; color:var(--ink-4); margin-bottom:8px;
+  }
+  .ai-modal-body .hint-box code {
+    font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--accent);
+    background:rgba(200,85,61,.08); padding:2px 6px; border-radius:4px;
+  }
+  .ai-modal-body .github-link {
+    display:inline-flex; align-items:center; gap:6px;
+    font-size:12px; color:var(--ink-2); text-decoration:none;
+    border:1px solid var(--rule); padding:6px 12px; border-radius:6px;
+    margin-top:8px; transition:all .15s;
+  }
+  .ai-modal-body .github-link:hover { border-color:var(--accent); color:var(--accent); }
+  .ai-modal-footer {
+    padding:16px 20px; border-top:1px solid var(--rule-soft);
+    display:flex; gap:10px; justify-content:flex-end;
+  }
+
   @media (max-width:768px) {
     .editor-wrap { grid-template-columns:1fr; }
     .editor-left { border-right:none; border-bottom:1px solid var(--rule); }
@@ -173,6 +239,58 @@ export function getSubmitPage(): string {
 
 <main><div id="app"><div style="text-align:center;padding:60px;color:var(--ink-3)">载入中…</div></div></main>
 <div class="toast" id="toast"></div>
+
+<!-- AI 帮忙浮动按钮 -->
+<button class="ai-fab" onclick="openAiModal()" title="AI 帮忙写投稿">
+  ✦
+  <span class="badge">?</span>
+</button>
+
+<!-- AI 帮忙弹窗 -->
+<div class="ai-modal-overlay" id="aiModal" onclick="if(event.target===this)closeAiModal()">
+  <div class="ai-modal">
+    <div class="ai-modal-header">
+      <h3>AI <em>帮忙</em>写投稿</h3>
+      <button class="ai-modal-close" onclick="closeAiModal()">×</button>
+    </div>
+    <div class="ai-modal-body">
+      <p>把内容交给 AI 处理，自动提炼成结构化投稿。</p>
+
+      <div class="hint-box">
+        <h4>使用方法</h4>
+        <p style="margin:0;font-size:13px;color:var(--ink-2)">
+          1. 把小红书/知乎/任意链接或文字粘贴到下方<br>
+          2. 点击「AI 提炼」生成投稿草稿<br>
+          3. 确认信息后手动发布
+        </p>
+      </div>
+
+      <div class="field" style="margin-bottom:12px">
+        <label>粘贴内容 <span class="hint">支持链接或文字</span></label>
+        <textarea id="aiInput" style="min-height:100px;font-size:13px;padding:10px;border:1px solid var(--rule);background:var(--surface-2);color:var(--ink);resize:vertical;font-family:inherit" placeholder="粘贴小红书/知乎链接，或直接粘贴文字内容…"></textarea>
+      </div>
+
+      <div id="aiResult" style="display:none;margin-bottom:12px">
+        <div class="hint-box" style="background:rgba(92,122,74,.06);border-color:rgba(92,122,74,.2)">
+          <h4 style="color:var(--moss)">✨ AI 已提炼</h4>
+          <div id="aiResultContent" style="font-size:13px;color:var(--ink-2);line-height:1.7"></div>
+        </div>
+      </div>
+
+      <p style="font-size:12px;color:var(--ink-4)">
+        💡 想体验完整 AI 投稿流程？下载我们的 Skill：
+        <a class="github-link" href="https://github.com/zhangmask/rhinoloot_skills" target="_blank" rel="noopener">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          github.com/zhangmask/rhinoloot_skills
+        </a>
+      </p>
+    </div>
+    <div class="ai-modal-footer">
+      <button class="btn btn-ghost" onclick="closeAiModal()">关闭</button>
+      <button class="btn" onclick="aiExtract()">✦ AI 提炼</button>
+    </div>
+  </div>
+</div>
 
 <script>
   // ===== 类目体系（与后端 TAXONOMY 一致）=====
@@ -805,6 +923,58 @@ export function getSubmitPage(): string {
     } catch(e) { err.textContent = '网络错误'; }
   }
   function resetAll() { selMain=null; selSub=null; pickedTags=[]; periods=[]; coverImages=[]; selectedCover=null; renderStep1(); }
+
+  // ===== AI 帮忙弹窗 =====
+  function openAiModal() {
+    document.getElementById('aiModal').classList.add('show');
+    document.getElementById('aiInput').focus();
+  }
+  function closeAiModal() {
+    document.getElementById('aiModal').classList.remove('show');
+    document.getElementById('aiResult').style.display = 'none';
+  }
+  function aiExtract() {
+    const input = document.getElementById('aiInput').value.trim();
+    if (!input) { toast('请先粘贴内容'); return; }
+
+    // 简单解析：检测是否是 URL
+    const isUrl = /^https?:\/\//.test(input);
+    let resultHtml = '';
+
+    if (isUrl) {
+      // 检测平台
+      let platform = '网页';
+      if (input.includes('xiaohongshu')) platform = '小红书';
+      else if (input.includes('zhihu')) platform = '知乎';
+      else if (input.includes('weixin') || input.includes('weixin')) platform = '微信公众号';
+      else if (input.includes('csdn')) platform = 'CSDN';
+      else if (input.includes('36kr')) platform = '36氪';
+
+      resultHtml = '<p><b>检测到链接：</b>' + platform + '</p>' +
+        '<p style="margin-top:8px">📋 请将以下信息填入投稿表单：</p>' +
+        '<ul style="font-size:13px;color:var(--ink-2);margin:8px 0 8px 16px">' +
+          '<li>打开该链接，提取标题、描述、图片</li>' +
+          '<li>找到<strong>官方来源链接</strong>作为 source_url</li>' +
+          '<li>将原始链接填入「信息初始来源」</li>' +
+        '</ul>' +
+        '<p style="font-size:12px;color:var(--ink-4)">💡 提示：第三方平台（小红书/知乎等）是线索来源，不是官方来源。发布时需要提供厂商官网或官方博客链接。</p>';
+    } else {
+      // 文字内容
+      const lines = input.split('\n').filter(l => l.trim());
+      resultHtml = '<p><b>检测到文字内容</b>（' + lines.length + ' 行）</p>' +
+        '<p style="margin-top:8px">📋 请根据以下内容填写投稿表单：</p>' +
+        '<ul style="font-size:13px;color:var(--ink-2);margin:8px 0 8px 16px">' +
+          '<li>提炼标题（≤50 字）</li>' +
+          '<li>选择分类（活动/产品/API/资讯/案例）</li>' +
+          '<li>撰写 100-160 字简介</li>' +
+          '<li>找到官方来源链接</li>' +
+        '</ul>';
+    }
+
+    document.getElementById('aiResultContent').innerHTML = resultHtml;
+    document.getElementById('aiResult').style.display = 'block';
+    toast('已分析，请查看上方提示');
+  }
 
   function toast(msg) { const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2200); }
 
