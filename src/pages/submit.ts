@@ -933,33 +933,63 @@ export function getSubmitPage(): string {
     document.getElementById('aiModal').classList.remove('show');
     document.getElementById('aiResult').style.display = 'none';
   }
-  function aiExtract() {
+  async function aiExtract() {
     const input = document.getElementById('aiInput').value.trim();
     if (!input) { toast('请先粘贴内容'); return; }
 
-    // 简单解析：检测是否是 URL
     const isUrl = /^https?:\/\//.test(input);
-    let resultHtml = '';
 
     if (isUrl) {
       // 检测平台
       let platform = '网页';
       if (input.includes('xiaohongshu')) platform = '小红书';
       else if (input.includes('zhihu')) platform = '知乎';
-      else if (input.includes('weixin') || input.includes('weixin')) platform = '微信公众号';
+      else if (input.includes('weixin')) platform = '微信公众号';
       else if (input.includes('csdn')) platform = 'CSDN';
       else if (input.includes('36kr')) platform = '36氪';
 
-      resultHtml = '<p><b>检测到链接：</b>' + platform + '</p>' +
-        '<p style="margin-top:8px">📋 请将以下信息填入投稿表单：</p>' +
-        '<ul style="font-size:13px;color:var(--ink-2);margin:8px 0 8px 16px">' +
-          '<li>打开该链接，提取标题、描述、图片</li>' +
-          '<li>找到<strong>官方来源链接</strong>作为 source_url</li>' +
-          '<li>将原始链接填入「信息初始来源」</li>' +
-        '</ul>' +
-        '<p style="font-size:12px;color:var(--ink-4)">💡 提示：第三方平台（小红书/知乎等）是线索来源，不是官方来源。发布时需要提供厂商官网或官方博客链接。</p>';
+      // 尝试抓取页面提取图片
+      toast('正在抓取页面…');
+      let imgResults = [];
+      try {
+        const resp = await fetch(input, {
+          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' }
+        });
+        if (resp.ok) {
+          const html = await resp.text();
+          imgResults = extractImageUrls(html, input);
+        }
+      } catch(e) {
+        console.log('Fetch error:', e);
+      }
+
+      let resultHtml = '<p><b>平台：</b>' + platform + '</p>' +
+        '<p style="margin-top:8px"><b>链接：</b><a href="' + esc(input) + '" target="_blank" rel="noopener" style="color:var(--accent)">' + input + '</a></p>';
+
+      if (imgResults.length > 0) {
+        resultHtml += '<p style="margin-top:12px">🖼️ 检测到 <b>' + imgResults.length + '</b> 张图片，点击下方按钮上传并插入正文：</p>' +
+          '<div style="margin:12px 0;display:flex;gap:8px;flex-wrap:wrap">' +
+            '<button class="btn" onclick="aiUploadImages()" style="font-size:12px;padding:8px 16px">↑ 上传并插入图片</button>' +
+            '<button class="btn btn-ghost" onclick="aiInsertCover(' + imgResults.length + ')" style="font-size:12px;padding:8px 16px">只设封面图</button>' +
+          '</div>' +
+          '<div style="max-height:200px;overflow-y:auto;display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">';
+        imgResults.slice(0, 8).forEach((img, i) => {
+          resultHtml += '<img src="' + esc(img.url) + '" style="width:80px;height:60px;object-fit:cover;border-radius:4px;border:1px solid var(--rule)" title="' + esc(img.url) + '">'
+        });
+        if (imgResults.length > 8) resultHtml += '<span style="font-size:12px;color:var(--ink-4);align-self:center">…还有 ' + (imgResults.length - 8) + ' 张</span>';
+        resultHtml += '</div>' +
+          '<p style="font-size:11px;color:var(--ink-4);margin-top:8px">上传后会压缩到 1MB 以内，最多处理 10 张</p>';
+      }
+
+      resultHtml += '<ul style="font-size:13px;color:var(--ink-2);margin:12px 0 8px 16px">' +
+        '<li>打开链接，提取标题、描述</li>' +
+        '<li>找到<strong>官方来源链接</strong>填入「官方来源」</li>' +
+        '<li>原始链接填入「信息初始来源」</li>' +
+      '</ul>' +
+      '<p style="font-size:12px;color:var(--ink-4)">💡 第三方平台是线索来源，不是官方来源</p>';
+
+      window._aiExtractedImages = imgResults;
     } else {
-      // 文字内容
       const lines = input.split('\n').filter(l => l.trim());
       resultHtml = '<p><b>检测到文字内容</b>（' + lines.length + ' 行）</p>' +
         '<p style="margin-top:8px">📋 请根据以下内容填写投稿表单：</p>' +
@@ -969,11 +999,156 @@ export function getSubmitPage(): string {
           '<li>撰写 100-160 字简介</li>' +
           '<li>找到官方来源链接</li>' +
         '</ul>';
+      window._aiExtractedImages = [];
     }
 
     document.getElementById('aiResultContent').innerHTML = resultHtml;
     document.getElementById('aiResult').style.display = 'block';
-    toast('已分析，请查看上方提示');
+    toast('分析完成');
+  }
+
+  // ===== AI 图片上传 =====
+  window._aiExtractedImages = [];
+  async function aiUploadImages() {
+    const imgs = window._aiExtractedImages || [];
+    if (!imgs.length) { toast('没有可上传的图片'); return; }
+    if (!token) { toast('请先登录'); return; }
+
+    toast('正在上传 ' + imgs.length + ' 张图片…');
+    let uploaded = 0;
+    const insertedUrls = [];
+
+    for (let i = 0; i < Math.min(imgs.length, 10); i++) {
+      try {
+        const url = await downloadAndUploadImage(imgs[i].url);
+        if (url) {
+          insertedUrls.push(url);
+          uploaded++;
+          toast('已上传 ' + uploaded + '/' + Math.min(imgs.length, 10));
+        }
+      } catch(e) {
+        console.log('Upload failed for', imgs[i].url, e);
+      }
+    }
+
+    if (insertedUrls.length > 0) {
+      // 插入到 Markdown 编辑器
+      const mdEditor = document.getElementById('fMd');
+      if (mdEditor) {
+        const suffix = '\n\n' + insertedUrls.map(u => '![图片](' + u + ')').join('\n');
+        mdEditor.value += suffix;
+        mdInput(mdEditor);
+        updatePreview();
+      }
+      // 同时设置第一张为封面
+      if (insertedUrls.length > 0 && coverImages.length === 0) {
+        coverImages.push({ url: insertedUrls[0], thumb: insertedUrls[0] });
+        selectedCover = insertedUrls[0];
+        renderCoverThumbs();
+      }
+      toast('✅ 已插入 ' + insertedUrls.length + ' 张图片到正文，封面图已自动设置');
+    } else {
+      toast('所有图片上传失败（可能是 CORS 限制）');
+    }
+  }
+
+  async function aiInsertCover(count) {
+    const imgs = window._aiExtractedImages || [];
+    if (!imgs.length) { toast('没有图片'); return; }
+    if (!token) { toast('请先登录'); return; }
+
+    toast('正在上传封面图…');
+    try {
+      const url = await downloadAndUploadImage(imgs[0].url);
+      if (url) {
+        coverImages = [{ url, thumb: url }];
+        selectedCover = url;
+        // 如果当前在表单页，更新封面显示
+        const thumbs = document.getElementById('coverThumbs');
+        if (thumbs) renderCoverThumbs();
+        toast('✅ 封面图已设置: ' + url.slice(0, 50) + '…');
+      }
+    } catch(e) {
+      toast('封面图上传失败（可能是 CORS 限制）');
+    }
+  }
+
+  async function downloadAndUploadImage(imgUrl) {
+    try {
+      // 尝试直接用 fetch 下载图片（如果服务器允许 CORS）
+      const resp = await fetch(imgUrl, { mode: 'cors' });
+      if (!resp.ok) return null;
+      const blob = await resp.blob();
+      if (!blob.type.startsWith('image/')) return null;
+      if (blob.size > 1024 * 1024) {
+        // 需要压缩
+        const compressed = await compressBlob(blob);
+        if (compressed.size > 1024 * 1024) return null;
+        const uploadResp = await fetch('/api/upload', {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': compressed.type },
+          body: compressed
+        });
+        const uploadResult = await uploadResp.json();
+        return uploadResult.success ? uploadResult.url : null;
+      }
+      const uploadResp = await fetch('/api/upload', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': blob.type },
+        body: blob
+      });
+      const uploadResult = await uploadResp.json();
+      return uploadResult.success ? uploadResult.url : null;
+    } catch(e) {
+      // CORS 限制，返回原 URL（用户手动复制）
+      console.log('CORS blocked for:', imgUrl);
+      return null;
+    }
+  }
+
+  function compressBlob(blob) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const MAX = 1024 * 1024;
+        let w = img.naturalWidth, h = img.naturalHeight, q = 0.85;
+        const type = 'image/webp';
+        const c = document.createElement('canvas');
+        const scale = Math.min(1, 2000 / Math.max(w, h));
+        c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        c.toBlob(b => resolve(b || blob), type, q);
+      };
+      img.onerror = () => resolve(blob);
+      img.src = URL.createObjectURL(blob);
+    });
+  }
+
+  function extractImageUrls(html, baseUrl) {
+    const urls = [];
+    const seen = new Set();
+    // og:image
+    const ogMatch = html.match(/property=["']og:image["'][^>]*content=["']([^"']+)["']/i)
+      || html.match(/content=["']([^"']+)["'][^>]*property=["']og:image["']/i);
+    if (ogMatch && !seen.has(ogMatch[1])) { seen.add(ogMatch[1]); urls.push({ url: resolveUrl(ogMatch[1], baseUrl), type: 'og' }); }
+    // twitter:image
+    const twMatch = html.match(/name=["']twitter:image["'][^>]*content=["']([^"']+)["']/i);
+    if (twMatch && !seen.has(twMatch[1])) { seen.add(twMatch[1]); urls.push({ url: resolveUrl(twMatch[1], baseUrl), type: 'twitter' }); }
+    // <img> tags
+    const imgRegex = /<img[^>]+src=["']([^"']+)["']/gi;
+    let m;
+    while ((m = imgRegex.exec(html)) !== null) {
+      const src = m[1];
+      if (src.startsWith('data:') || src.includes('icon') || src.length < 20) continue;
+      const fullUrl = resolveUrl(src, baseUrl);
+      if (!seen.has(fullUrl)) { seen.add(fullUrl); urls.push({ url: fullUrl, type: 'img' }); }
+    }
+    return urls.slice(0, 10);
+  }
+
+  function resolveUrl(src, base) {
+    if (src.startsWith('http')) return src;
+    try { return new URL(src, base).href; } catch { return src; }
   }
 
   function toast(msg) { const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2200); }
