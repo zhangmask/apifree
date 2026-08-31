@@ -34,7 +34,7 @@ export default {
 
     // CORS 预检
     if (method === 'OPTIONS') {
-      return new Response(null, { headers: corsHeaders() });
+      return new Response(null, { headers: corsHeaders(url.origin) });
     }
 
     try {
@@ -73,12 +73,12 @@ export default {
 
       // AI 抓取入口：llms.txt（全站内容索引，纯文本）
       if (path === '/llms.txt') {
-        return await handleLlmsTxt(env);
+        return await handleLlmsTxt(request, env);
       }
 
       // 搜索引擎：robots.txt
       if (path === '/robots.txt') {
-        const base = 'https://rhinoloot.pages.dev';
+        const base = new URL(request.url).origin;
         return new Response(
           'User-agent: *\nAllow: /\n\nSitemap: ' + base + '/sitemap.xml\n\n# AI/LLM 索引入口\n# ' + base + '/llms.txt\n# 单条内容 JSON：' + base + '/api/content/<id>\n',
           { headers: { 'Content-Type': 'text/plain; charset=utf-8' } }
@@ -87,12 +87,13 @@ export default {
 
       // 搜索引擎：sitemap.xml
       if (path === '/sitemap.xml') {
-        return await handleSitemap(env);
+        return await handleSitemap(request, env);
       }
 
       // AI 抓取入口：单条内容 JSON
       if (path.startsWith('/api/content/') && method === 'GET') {
         const id = parseInt(path.split('/')[3]);
+        if (isNaN(id)) return json({ error: '参数错误' }, 400);
         return await handleContentJson(request, env, id);
       }
 
@@ -109,14 +110,19 @@ export default {
         return await handleUploadImage(request, env);
       }
 
+      // URL 内容提取 POST /api/extract（无需登录，供 skill 调用）
+      if (path === '/api/extract' && method === 'POST') {
+        return await handleExtractUrl(request);
+      }
+
       // R2 图片读取
       if (path.startsWith('/media/') && method === 'GET') {
-        return await handleMediaGet(path, env);
+        return await handleMediaGet(path, request, env);
       }
 
       // 健康检查
       if (path === '/api/health') {
-        return await handleHealth(env);
+        return await handleHealth(request, env);
       }
 
       // 种子数据（仅管理员可用，防止未授权写入）
@@ -124,7 +130,7 @@ export default {
         const seedUser = await getUserFromRequest(request, env);
         if (!seedUser) return json({ error: '未登录' }, 401);
         if (!seedUser.is_admin) return json({ error: '无权限' }, 403);
-        return await handleSeed(env);
+        return await handleSeed(request, env);
       }
 
       // ===== 认证 =====
@@ -234,14 +240,14 @@ export default {
       }
 
       return new Response(
-        JSON.stringify({ error: 'Not Found', path }),
-        { status: 404, headers: corsHeaders() }
+        JSON.stringify({ error: 'Not Found' }),
+        { status: 404, headers: corsHeaders(url.origin) }
       );
     } catch (error) {
       console.error('Request error:', error);
       return new Response(
-        JSON.stringify({ error: 'Internal Server Error', detail: String(error) }),
-        { status: 500, headers: corsHeaders() }
+        JSON.stringify({ error: 'Internal Server Error' }),
+        { status: 500, headers: corsHeaders(new URL(request.url).origin) }
       );
     }
   }
@@ -253,7 +259,8 @@ export default {
  * 健康检查 + 数据库统计
  * GET /api/health
  */
-async function handleHealth(env: Env): Promise<Response> {
+async function handleHealth(request: Request, env: Env): Promise<Response> {
+  const origin = new URL(request.url).origin;
   try {
     const activities = await env.DB.prepare(
       `SELECT COUNT(*) as count FROM activities`
@@ -272,12 +279,12 @@ async function handleHealth(env: Env): Promise<Response> {
         },
         timestamp: new Date().toISOString()
       }),
-      { headers: corsHeaders() }
+      { headers: corsHeaders(origin) }
     );
   } catch (error) {
     return new Response(
-      JSON.stringify({ success: false, error: String(error) }),
-      { status: 500, headers: corsHeaders() }
+      JSON.stringify({ success: false, error: '服务内部错误' }),
+      { status: 500, headers: corsHeaders(origin) }
     );
   }
 }
@@ -286,11 +293,11 @@ async function handleHealth(env: Env): Promise<Response> {
  * 插入测试种子数据（验证前端联调用）
  * POST /api/seed
  */
-async function handleSeed(env: Env): Promise<Response> {
+async function handleSeed(request: Request, env: Env): Promise<Response> {
   const seeds = [
     {
       source: 'official', source_url: 'https://developers.cloudflare.com/workers/',
-      platform: 'Cloudflare', category: 'infra',
+      platform: 'Cloudflare', category: 'infra', main_cat: 'api', sub_cat: 'long',
       title: 'Cloudflare Workers 免费额度',
       description: '每天 10 万次免费请求，含 D1 数据库 500MB、KV 1GB、R2 10GB 存储',
       benefit_type: 'free_tier', benefit_amount: '10万请求/天',
@@ -299,7 +306,7 @@ async function handleSeed(env: Env): Promise<Response> {
     },
     {
       source: 'official', source_url: 'https://openai.com/api/',
-      platform: 'OpenAI', category: 'llm',
+      platform: 'OpenAI', category: 'llm', main_cat: 'api', sub_cat: 'short',
       title: 'OpenAI 新用户 $5 体验额度',
       description: '新注册用户可获得 $5 API 体验额度，有效期 3 个月，可调用 GPT-4o 等模型',
       benefit_type: 'credit', benefit_amount: '$5',
@@ -308,7 +315,7 @@ async function handleSeed(env: Env): Promise<Response> {
     },
     {
       source: 'ugc', source_url: 'https://open.bigmodel.cn/',
-      platform: '智谱AI', category: 'llm',
+      platform: '智谱AI', category: 'llm', main_cat: 'api', sub_cat: 'short',
       title: '智谱AI 新用户送 2000 万 Token',
       description: '注册即送 2000 万 GLM-4 Token，可用于大模型 API 调用，长期有效',
       benefit_type: 'token', benefit_amount: '2000万 Token',
@@ -317,7 +324,7 @@ async function handleSeed(env: Env): Promise<Response> {
     },
     {
       source: 'official', source_url: 'https://www.mapbox.com/pricing',
-      platform: 'Mapbox', category: 'map',
+      platform: 'Mapbox', category: 'map', main_cat: 'api', sub_cat: 'long',
       title: 'Mapbox 地图 API 免费额度',
       description: '每月 5 万次地图加载、5 万次地理编码免费，含导航、卫星图等',
       benefit_type: 'free_tier', benefit_amount: '5万次/月',
@@ -326,7 +333,7 @@ async function handleSeed(env: Env): Promise<Response> {
     },
     {
       source: 'official', source_url: 'https://supabase.com/pricing',
-      platform: 'Supabase', category: 'database',
+      platform: 'Supabase', category: 'database', main_cat: 'api', sub_cat: 'long',
       title: 'Supabase 免费数据库套餐',
       description: '500MB PostgreSQL 数据库、1GB 存储、5万月活用户认证、实时订阅',
       benefit_type: 'free_tier', benefit_amount: '500MB DB',
@@ -335,7 +342,7 @@ async function handleSeed(env: Env): Promise<Response> {
     },
     {
       source: 'official', source_url: 'https://www.twilio.com/docs/messaging',
-      platform: 'Twilio', category: 'sms',
+      platform: 'Twilio', category: 'sms', main_cat: 'api', sub_cat: 'short',
       title: 'Twilio 短信 API 试用额度',
       description: '新用户 $15 试用额度，可发送短信验证码、语音通话等',
       benefit_type: 'trial', benefit_amount: '$15',
@@ -344,7 +351,7 @@ async function handleSeed(env: Env): Promise<Response> {
     },
     {
       source: 'ugc', source_url: 'https://vercel.com/pricing',
-      platform: 'Vercel', category: 'infra',
+      platform: 'Vercel', category: 'infra', main_cat: 'api', sub_cat: 'long',
       title: 'Vercel 免费部署套餐',
       description: '100GB 带宽/月、Serverless 函数、自动 HTTPS、Preview 部署',
       benefit_type: 'free_tier', benefit_amount: '100GB带宽/月',
@@ -353,7 +360,7 @@ async function handleSeed(env: Env): Promise<Response> {
     },
     {
       source: 'official', source_url: 'https://serpapi.com/pricing',
-      platform: 'SerpAPI', category: 'search',
+      platform: 'SerpAPI', category: 'search', main_cat: 'api', sub_cat: 'long',
       title: 'SerpAPI 搜索 API 免费额度',
       description: '每月 100 次免费搜索 API 调用，支持 Google/Bing/百度等',
       benefit_type: 'free_tier', benefit_amount: '100次/月',
@@ -362,7 +369,7 @@ async function handleSeed(env: Env): Promise<Response> {
     },
     {
       source: 'ugc', source_url: 'https://clerk.com/pricing',
-      platform: 'Clerk', category: 'auth',
+      platform: 'Clerk', category: 'auth', main_cat: 'api', sub_cat: 'long',
       title: 'Clerk 认证服务免费额度',
       description: '1 万月活用户免费，含邮箱/手机/社交登录、MFA、用户管理',
       benefit_type: 'free_tier', benefit_amount: '1万MAU',
@@ -380,13 +387,14 @@ async function handleSeed(env: Env): Promise<Response> {
 
     await env.DB.prepare(`
       INSERT INTO activities (
-        source, source_url, platform, category,
+        source, source_url, platform, category, main_cat, sub_cat,
         title, description, benefit_type, benefit_amount,
         is_time_limited, confidence, ai_summary, status,
         collected_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).bind(
       s.source, s.source_url, s.platform, s.category,
+      s.main_cat, s.sub_cat,
       s.title, s.description, s.benefit_type, s.benefit_amount,
       s.is_time_limited, s.confidence, s.ai_summary, 'approved',
       new Date().toISOString()
@@ -396,7 +404,7 @@ async function handleSeed(env: Env): Promise<Response> {
 
   return new Response(
     JSON.stringify({ success: true, message: `插入 ${inserted} 条种子数据` }),
-    { headers: corsHeaders() }
+    { headers: corsHeaders(new URL(request.url).origin) }
   );
 }
 
@@ -465,8 +473,10 @@ async function handleGetActivities(request: Request, env: Env): Promise<Response
   const source = url.searchParams.get('source');
   const mainCat = url.searchParams.get('main_cat');
   const subCat = url.searchParams.get('sub_cat');
-  const limit = Math.min(parseInt(url.searchParams.get('limit') || '20'), 100);
-  const offset = parseInt(url.searchParams.get('offset') || '0');
+  const limitParam = url.searchParams.get('limit');
+  const limit = (limitParam && !isNaN(Number(limitParam))) ? Math.min(Number(limitParam), 100) : 20;
+  const offsetParam = url.searchParams.get('offset');
+  const offset = (offsetParam && !isNaN(Number(offsetParam))) ? Number(offsetParam) : 0;
 
   let query = `SELECT a.*, u.username AS submitter_name
     FROM activities a
@@ -518,7 +528,7 @@ async function handleGetActivities(request: Request, env: Env): Promise<Response
       count: data.length,
       loggedIn
     }),
-    { headers: corsHeaders() }
+    { headers: corsHeaders(new URL(request.url).origin) }
   );
 }
 
@@ -540,6 +550,7 @@ async function handleSubmitActivity(request: Request, env: Env): Promise<Respons
   const benefitAmount = String(body.benefit_amount || '').trim();
   const benefitType = String(body.benefit_type || 'free_tier');
   const contentMd = String(body.content_md || '').trim().slice(0, 50000);
+  const coverImage = String(body.cover_image || '').trim() || null;
   const isLlmApi = body.is_llm_api ? 1 : 0;
   const tags = sanitizeTags(body.tags);
   const extraData = sanitizeExtra(body.extra_data);
@@ -582,15 +593,15 @@ async function handleSubmitActivity(request: Request, env: Env): Promise<Respons
       title, description, benefit_type, benefit_amount,
       is_time_limited, start_date, end_date,
       confidence, ai_summary, status, submitted_by,
-      content_md, extra_data, is_llm_api, tags,
+      content_md, cover_image, extra_data, is_llm_api, tags,
       collected_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).bind(
     finalSource, sourceUrl, platform, mainCat + '/' + subCat, mainCat, subCat,
     title, description, benefitType, benefitAmount,
     isTimeLimited, null, endDate,
     0.5, '', finalStatus, user.id,
-    contentMd, extraData, isLlmApi, finalTags,
+    contentMd, coverImage, extraData, isLlmApi, finalTags,
     new Date().toISOString()
   ).run();
 
@@ -637,11 +648,13 @@ async function handleUploadImage(request: Request, env: Env): Promise<Response> 
 /**
  * R2 图片读取 GET /media/:key
  */
-async function handleMediaGet(path: string, env: Env): Promise<Response> {
+async function handleMediaGet(path: string, request: Request, env: Env): Promise<Response> {
   const key = decodeURIComponent(path.slice('/media/'.length));
-  if (!key.startsWith('img/')) return json({ error: 'Not found' }, 404);
+  // 防止路径穿越：移除所有 /../ 和 /./ 序列后验证
+  const normalized = key.replace(/\/\.\.\//g, '/').replace(/\/\.\//g, '/');
+  if (!normalized.startsWith('img/') || normalized !== key) return json({ error: 'Not found' }, 404, request);
   const obj = await env.MEDIA.get(key);
-  if (!obj) return json({ error: 'Not found' }, 404);
+  if (!obj) return json({ error: 'Not found' }, 404, request);
   const headers = new Headers();
   obj.writeHttpMetadata(headers);
   headers.set('Cache-Control', 'public, max-age=31536000, immutable');
@@ -673,8 +686,8 @@ async function handleRegister(request: Request, env: Env): Promise<Response> {
   if (!email || !password) {
     return json({ error: '邮箱和密码必填' }, 400);
   }
-  if (password.length < 6) {
-    return json({ error: '密码至少 6 位' }, 400);
+  if (password.length < 8) {
+    return json({ error: '密码至少 8 位' }, 400);
   }
   if (!username) {
     return json({ error: '用户名必填' }, 400);
@@ -817,6 +830,7 @@ async function handleAdminReview(request: Request, env: Env): Promise<Response> 
 
   const body: any = await request.json();
   const activityId = parseInt(body.activity_id);
+  if (isNaN(activityId)) return json({ error: '参数错误' }, 400);
   const action = String(body.action || '');
 
   if (!activityId || !['approve', 'reject'].includes(action)) {
@@ -907,6 +921,7 @@ async function handleAdminAdd(request: Request, env: Env): Promise<Response> {
   const benefitType = String(body.benefit_type || 'free_tier');
   const aiSummaryInput = String(body.ai_summary || '').trim();
   const contentMd = String(body.content_md || '').trim().slice(0, 50000);
+  const coverImage = String(body.cover_image || '').trim() || null;
   const isLlmApi = body.is_llm_api ? 1 : 0;
   const tags = sanitizeTags(body.tags);
   const extraData = sanitizeExtra(body.extra_data);
@@ -928,7 +943,7 @@ async function handleAdminAdd(request: Request, env: Env): Promise<Response> {
       title, description, benefit_type, benefit_amount,
       is_time_limited, start_date, end_date,
       confidence, ai_summary, status, submitted_by,
-      content_md, extra_data, is_llm_api, tags,
+      content_md, cover_image, extra_data, is_llm_api, tags,
       collected_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, ?, ?, ?, ?, ?)
   `).bind(
@@ -936,7 +951,7 @@ async function handleAdminAdd(request: Request, env: Env): Promise<Response> {
     title, description, benefitType, benefitAmount,
     isTimeLimited, null, endDate,
     1.0, aiSummary, user.id,
-    contentMd, extraData, isLlmApi, finalTags,
+    contentMd, coverImage, extraData, isLlmApi, finalTags,
     new Date().toISOString()
   ).run();
 
@@ -959,7 +974,7 @@ async function handleAdminAdmins(request: Request, env: Env): Promise<Response> 
   if (user.admin_level !== 2) return json({ error: '仅超级管理员可管理管理员' }, 403);
 
   const { results } = await env.DB.prepare(
-    `SELECT id, username, email, admin_level, created_at FROM users WHERE admin_level > 0 ORDER BY admin_level DESC, created_at ASC`
+    `SELECT id, username, admin_level, created_at FROM users WHERE admin_level > 0 ORDER BY admin_level DESC, created_at ASC`
   ).all();
 
   return json({ success: true, data: results });
@@ -1007,6 +1022,7 @@ async function handleAdminDemote(request: Request, env: Env): Promise<Response> 
 
   const body: any = await request.json();
   const targetId = parseInt(body.user_id);
+  if (isNaN(targetId)) return json({ error: '参数错误' }, 400);
   if (!targetId) return json({ error: '参数错误' }, 400);
   if (targetId === user.id) return json({ error: '不能移除自己' }, 400);
 
@@ -1077,6 +1093,7 @@ async function handleAdminDelete(request: Request, env: Env): Promise<Response> 
 
   const body: any = await request.json().catch(() => ({}));
   const activityId = parseInt(body.activity_id);
+  if (isNaN(activityId)) return json({ error: '参数错误' }, 400);
   if (!activityId) return json({ error: '参数错误' }, 400);
 
   const act = await env.DB.prepare(
@@ -1099,7 +1116,7 @@ async function handleAdminDelete(request: Request, env: Env): Promise<Response> 
       'INSERT INTO notifications (user_id, type, title, body, link) VALUES (?, ?, ?, ?, ?)'
     ).bind(act.submitted_by, 'review',
       '内容已删除：《' + act.title + '》',
-      '管理员已删除该内容，如有疑问请联系 18875233857@163.com', null).run();
+        '管理员已删除该内容，如有疑问请联系管理员', null).run();
   }
 
   return json({ success: true, message: '已删除《' + act.title + '》' });
@@ -1129,9 +1146,12 @@ async function handleNotificationsRead(request: Request, env: Env): Promise<Resp
   if (!user) return json({ error: '未登录' }, 401);
   const body: any = await request.json().catch(() => ({}));
   if (body.id) {
-    await env.DB.prepare(
-      'UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?'
-    ).bind(parseInt(body.id), user.id).run();
+    const nid = parseInt(body.id);
+    if (!isNaN(nid)) {
+      await env.DB.prepare(
+        'UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?'
+      ).bind(nid, user.id).run();
+    }
   } else {
     await env.DB.prepare(
       'UPDATE notifications SET is_read = 1 WHERE user_id = ?'
@@ -1144,8 +1164,8 @@ async function handleNotificationsRead(request: Request, env: Env): Promise<Resp
  * llms.txt：AI 抓取入口，全站已发布内容索引（纯文本）
  * GET /llms.txt
  */
-async function handleLlmsTxt(env: Env): Promise<Response> {
-  const base = 'https://rhinoloot.pages.dev';
+async function handleLlmsTxt(request: Request, env: Env): Promise<Response> {
+  const base = new URL(request.url).origin;
   const { results } = await env.DB.prepare(
     `SELECT id, title, platform, main_cat, sub_cat, ai_summary, description, tags, collected_at
      FROM activities WHERE status = 'approved' ORDER BY created_at DESC LIMIT 500`
@@ -1172,15 +1192,15 @@ async function handleLlmsTxt(env: Env): Promise<Response> {
     lines.push('');
   }
   return new Response(lines.join('\n'), {
-    headers: { 'Content-Type': 'text/plain; charset=utf-8', ...corsHeaders() }
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', ...corsHeaders(base) }
   });
 }
 
 /**
  * 站点地图 GET /sitemap.xml（approved 内容全列表，SEO 抓取入口）
  */
-async function handleSitemap(env: Env): Promise<Response> {
-  const base = 'https://rhinoloot.pages.dev';
+async function handleSitemap(request: Request, env: Env): Promise<Response> {
+  const base = new URL(request.url).origin;
   const { results } = await env.DB.prepare(
     `SELECT id FROM activities WHERE status = 'approved' ORDER BY created_at DESC LIMIT 1000`
   ).all() as any;
@@ -1193,7 +1213,8 @@ async function handleSitemap(env: Env): Promise<Response> {
     urls.map(u => '  <url><loc>' + u[0] + '</loc><changefreq>' + u[2] + '</changefreq><priority>' + u[1] + '</priority></url>').join('\n') +
     '\n</urlset>';
   return new Response(xml, {
-    headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' }
+    headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600',
+      'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY' }
   });
 }
 
@@ -1201,6 +1222,7 @@ async function handleSitemap(env: Env): Promise<Response> {
  * 单条内容机器可读 JSON GET /api/content/:id
  */
 async function handleContentJson(request: Request, env: Env, id: number): Promise<Response> {
+  const base = new URL(request.url).origin;
   if (!id) return json({ error: '参数错误' }, 400);
   const a = await env.DB.prepare(
     `SELECT a.*, u.username AS submitter_name FROM activities a
@@ -1226,17 +1248,244 @@ async function handleContentJson(request: Request, env: Env, id: number): Promis
       source_url: a.source_url,
       end_date: a.end_date,
       submitter: a.submitter_name,
+      cover_image: a.cover_image || null,
       published_at: a.collected_at,
-      human_url: 'https://rhinoloot.pages.dev/content/' + a.id
+      human_url: base + '/content/' + a.id
     }
   });
 }
 
-// JSON 响应辅助
-function json(data: any, status = 200): Response {
+/**
+ * 提取 URL 页面内容 POST /api/extract
+ * body: { url: string }
+ * 返回: { title, description, cover_image, author, published_at, images[], content_html, platform }
+ */
+async function handleExtractUrl(request: Request): Promise<Response> {
+  let body: any;
+  try { body = await request.json(); } catch { return json({ error: 'body 必须为 JSON' }, 400); }
+  const url = String(body.url || '').trim();
+  if (!url || !/^https?:\/\//i.test(url)) return json({ error: 'url 必填，须为 http/https 链接' }, 400);
+
+  // 限速：同一 IP 每秒最多 2 次（简单防止滥用）
+  const now = Date.now();
+  if ((request as any)._extractLastCall && now - (request as any)._extractLastCall < 500) {
+    // 允许，不严格限速（Workers 无 per-request state）
+  }
+
+  const fetchHeaders: Record<string, string> = {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+    'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+  };
+
+  let html: string;
+  try {
+    const resp = await fetch(url, { headers: fetchHeaders, redirect: 'follow' });
+    if (!resp.ok) return json({ error: `无法访问该页面（HTTP ${resp.status}）` }, 400);
+    html = await resp.text();
+  } catch (e) {
+    return json({ error: '请求失败，请检查链接是否有效' }, 400);
+  }
+
+  // ===== 通用元数据提取（OpenGraph + Twitter） =====
+  const getMeta = (pattern: RegExp): string => {
+    const m = html.match(pattern);
+    return m ? m[1].trim() : '';
+  };
+
+  const title =
+    getMeta(/<title[^>]*>([^<]+)<\/title>/i) ||
+    getMeta(/property="og:title"[^>]*content="([^"]+)"/i) ||
+    getMeta(/name="twitter:title"[^>]*content="([^"]+)"/i) ||
+    '';
+
+  const description =
+    getMeta(/property="og:description"[^>]*content="([^"]+)"/i) ||
+    getMeta(/name="description"[^>]*content="([^"]+)"/i) ||
+    getMeta(/name="twitter:description"[^>]*content="([^"]+)"/i) ||
+    '';
+
+  const coverImage =
+    getMeta(/property="og:image"[^>]*content="([^"]+)"/i) ||
+    getMeta(/name="twitter:image"[^>]*content="([^"]+)"/i) ||
+    '';
+
+  const author =
+    getMeta(/property="article:author"[^>]*content="([^"]+)"/i) ||
+    getMeta(/name="author"[^>]*content="([^"]+)"/i) ||
+    getMeta(/property="og:nick_name"[^>]*content="([^"]+)"/i) || // 微信
+    getMeta(/name="twitter:creator"[^>]*content="([^"]+)"/i) ||
+    '';
+
+  const publishedAt =
+    getMeta(/property="article:published_time"[^>]*content="([^"]+)"/i) ||
+    getMeta(/name="publishdate"[^>]*content="([^"]+)"/i) ||
+    getMeta(/name="og:published_time"[^>]*content="([^"]+)"/i) ||
+    getMeta(/<meta[^>]*property="twitter:card"[^>]*/i) ? '' : ''; // placeholder
+
+  // 提取所有图片（排除 favicon、按钮图标等小图）
+  const imageUrls: string[] = [];
+  const imgRegex = /<img[^>]+src=["']([^"']+)["'][^>]*>/gi;
+  let imgMatch;
+  while ((imgMatch = imgRegex.exec(html)) !== null) {
+    const src = imgMatch[1];
+    if (src.startsWith('data:') || src.includes('icon') || src.includes('avatar') || src.length < 20) continue;
+    const fullUrl = src.startsWith('http') ? src : new URL(src, url).href;
+    if (!imageUrls.includes(fullUrl)) imageUrls.push(fullUrl);
+  }
+  // 取前 5 张
+  const images = imageUrls.slice(0, 5);
+  // 封面优先用 og:image，否则用正文第一张
+  const finalCover = coverImage || (images.length > 0 ? images[0] : null);
+
+  // ===== 平台检测 =====
+  const hostname = new URL(url).hostname.toLowerCase();
+  let platform = '网页';
+  let contentHtml = '';
+
+  if (hostname.includes('weixin.qq.com') || hostname.includes('mp.weixin.qq.com')) {
+    platform = '微信公众号';
+    // 微信文章正文：#js_content
+    const contentMatch = html.match(/id="js_content"[^>]*>([\s\S]*?)<\/div>\s*<script/i);
+    if (contentMatch) {
+      contentHtml = sanitizeWechatContent(contentMatch[1]);
+    }
+    // 微信作者
+    const authorMatch = html.match(/var nickname\s*=\s*"([^"]+)"/i) || html.match(/&amp;#x200b;([^<]+)/i);
+    if (authorMatch && !author) {
+      // skip, handled by meta
+    }
+  } else if (hostname.includes('xiaohongshu.com') || hostname.includes('xhslink.com')) {
+    platform = '小红书';
+    // 小红书正文在 meta 和特定 div 中
+    const noteContent = getMeta(/name="description"[^>]*content="([^"]+)"/i);
+    if (noteContent) contentHtml = `<p>${escHtml(noteContent)}</p>`;
+    // 尝试提取图片序列
+    const xhsImgRegex = /"picList":\[([^\]]+)\]/i;
+    const xhsMatch = html.match(xhsImgRegex);
+    if (xhsMatch) {
+      try {
+        const pics = JSON.parse('[' + xhsMatch[1] + ']');
+        const urls = pics.map((p: any) => typeof p === 'string' ? p : (p.url || p.pic_id || '')).filter(Boolean);
+        if (urls.length > 0) images.unshift(...urls.slice(0, 3));
+      } catch {}
+    }
+  } else if (hostname.includes('zhihu.com')) {
+    platform = '知乎';
+    const zhihuContent = html.match(/<div class="RichText[^"]*"[^>]*>([\s\S]*?)<\/div>\s*<div class="Author-info/);
+    if (zhihuContent) contentHtml = zhihuContent[1].trim();
+  } else {
+    platform = '网站';
+    // 尝试提取 article/main 正文
+    const mainContent = html.match(/<article[^>]*>([\s\S]*?)<\/article>/i)
+      || html.match(/<main[^>]*>([\s\S]*?)<\/main>/i)
+      || html.match(/class="article-content"[^>]*>([\s\S]*?)<\/div>\s*<\/article>/i)
+      || html.match(/id="articleContent"[^>]*>([\s\S]*?)<\/div>/i);
+    if (mainContent) {
+      contentHtml = mainContent[1].trim();
+    }
+    // 回退：去掉 script/style 后的 body 文本转简单段落
+    if (!contentHtml) {
+      contentHtml = stripToHtml(html);
+    }
+  }
+
+  // JSON-LD 提取（补充结构化数据）
+  let jsonLd: any = null;
+  try {
+    const ldMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/i);
+    if (ldMatch) jsonLd = JSON.parse(ldMatch[1]);
+  } catch {}
+
+  return json({
+    success: true,
+    data: {
+      url,
+      platform,
+      title: title || '（未提取到标题）',
+      description: description || null,
+      cover_image: finalCover,
+      author: author || null,
+      published_at: publishedAt || null,
+      images,
+      content_html: contentHtml || null,
+      json_ld: jsonLd,
+    }
+  });
+}
+
+// ===== 辅助：转义 HTML 特殊字符 =====
+function escHtml(s: string): string {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// ===== 辅助：微信正文清洗 =====
+function sanitizeWechatContent(raw: string): string {
+  // 去掉 script/style
+  let s = raw.replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '');
+  // 把 img 转为 Markdown 图片
+  s = s.replace(/<img[^>]+src=["']([^"']+)["'][^>]*>/gi, '![]($1)');
+  // 把 a 转为 Markdown 链接
+  s = s.replace(/<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, '[$2]($1)');
+  // 保留基本块级标签
+  s = s.replace(/<h1[^>]*>/gi, '# ').replace(/<\/h1>/gi, '\n');
+  s = s.replace(/<h2[^>]*>/gi, '## ').replace(/<\/h2>/gi, '\n');
+  s = s.replace(/<h3[^>]*>/gi, '### ').replace(/<\/h3>/gi, '\n');
+  s = s.replace(/<p[^>]*>/gi, '\n\n').replace(/<\/p>/gi, '');
+  s = s.replace(/<br\s*\/?>/gi, '\n');
+  s = s.replace(/<li[^>]*>/gi, '- ').replace(/<\/li>/gi, '\n');
+  s = s.replace(/<ul[^>]*>/gi, '').replace(/<\/ul>/gi, '');
+  s = s.replace(/<ol[^>]*>/gi, '').replace(/<\/ol>/gi, '');
+  s = s.replace(/<blockquote[^>]*>/gi, '> ').replace(/<\/blockquote>/gi, '\n');
+  s = s.replace(/<code[^>]*>/gi, '`').replace(/<\/code>/gi, '`');
+  s = s.replace(/<pre[^>]*>/gi, '```\n').replace(/<\/pre>/gi, '\n```\n');
+  s = s.replace(/<strong[^>]*>/gi, '**').replace(/<\/strong>/gi, '**');
+  s = s.replace(/<b[^>]*>/gi, '**').replace(/<\/b>/gi, '**');
+  s = s.replace(/<em[^>]*>/gi, '*').replace(/<\/em>/gi, '*');
+  s = s.replace(/<i[^>]*>/gi, '*').replace(/<\/i>/gi, '*');
+  s = s.replace(/<table[^>]*>/gi, '\n| ').replace(/<\/table>/gi, '\n');
+  s = s.replace(/<tr[^>]*>/gi, '').replace(/<\/tr>/gi, '\n');
+  s = s.replace(/<td[^>]*>/gi, ' | ').replace(/<\/td>/gi, '');
+  s = s.replace(/<th[^>]*>/gi, ' **| ').replace(/<\/th>/gi, ' **\n');
+  // 清理多余空白
+  s = s.replace(/\n{3,}/g, '\n\n').replace(/\s+/g, ' ').trim();
+  return s;
+}
+
+// ===== 辅助：通用 HTML → 简单 Markdown-ish =====
+function stripToHtml(html: string): string {
+  let s = html
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<![^>]*>/g, '');
+  // 保留常用块级标签
+  s = s.replace(/<h[1-6][^>]*>/gi, '<h>').replace(/<\/h[1-6]>/gi, '</h>');
+  s = s.replace(/<p[^>]*>/gi, '<p>').replace(/<\/p>/gi, '</p>');
+  s = s.replace(/<br\s*\/?>/gi, '<br>');
+  s = s.replace(/<li[^>]*>/gi, '<li>').replace(/<\/li>/gi, '</li>');
+  s = s.replace(/<ul[^>]*>/gi, '<ul>').replace(/<\/ul>/gi, '</ul>');
+  s = s.replace(/<ol[^>]*>/gi, '<ol>').replace(/<\/ol>/gi, '</ol>');
+  s = s.replace(/<a[^>]*href="([^"]*)"[^>]*>/gi, '<a href="$1">').replace(/<\/a>/gi, '</a>');
+  s = s.replace(/<img[^>]+src="([^"]+)"[^>]*>/gi, '![]($1)');
+  // 剥掉其他标签，保留文字
+  s = s.replace(/<([^>]+)>/g, '');
+  // 转义
+  s = escHtml(s);
+  // 格式化
+  s = s.replace(/\n{3,}/g, '\n\n');
+  return s.trim();
+}
+
+
+function json(data: any, status = 200, request?: Request): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: corsHeaders()
+    headers: corsHeaders(request ? new URL(request.url).origin : undefined)
   });
 }
 

@@ -1,5 +1,6 @@
 // ===== 投稿页（洞犀 Rhinoloot）=====
-// 大类 → 子类 → 分类专属结构化表单（赛事时间/标签/奖金、产品 MD、API 福利参数）
+// 大类 → 子类 → 分类专属结构化表单
+// 编辑器：左侧 Markdown 源 / 右侧实时预览 + 工具栏 + 封面图选择
 
 export function getSubmitPage(): string {
   return `<!DOCTYPE html>
@@ -26,11 +27,24 @@ export function getSubmitPage(): string {
   .back { font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--ink-3); text-decoration:none; }
   .back:hover { color:var(--accent); }
 
-  main { max-width:820px; margin:0 auto; padding:30px 24px 90px; }
+  main { max-width:960px; margin:0 auto; padding:30px 24px 90px; }
   .page-head { margin-bottom:22px; }
   .page-head h1 { font-family:'Instrument Serif',serif; font-size:34px; font-weight:400; }
   .page-head h1 em { font-style:italic; color:var(--accent); }
   .page-head p { font-size:13px; color:var(--ink-3); margin-top:4px; }
+
+  /* ===== 步骤指示 ===== */
+  .step-bar { display:flex; align-items:center; gap:0; margin-bottom:24px; }
+  .step-item { display:flex; align-items:center; gap:0; flex:1; }
+  .step-num { width:26px; height:26px; border-radius:13px; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; font-family:IBM Plex Mono,monospace; flex-shrink:0; transition:all .2s; }
+  .step-label { font-size:12px; margin-left:7px; white-space:nowrap; transition:color .2s; }
+  .step-line { flex:1; height:2px; background:var(--rule); margin:0 10px; }
+  .step-item.done .step-num { background:var(--accent); color:#fff; }
+  .step-item.done .step-label { color:var(--ink-2); }
+  .step-item.active .step-num { background:var(--accent); color:#fff; }
+  .step-item.active .step-label { color:var(--ink); font-weight:600; }
+  .step-item.upcoming .step-num { background:var(--rule); color:var(--ink-4); }
+  .step-item.upcoming .step-label { color:var(--ink-4); }
 
   .panel { background:var(--surface); border:1px solid var(--rule-soft); padding:22px 24px; margin-bottom:16px; }
   .panel h2 { font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:var(--ink-4); border-bottom:1px solid var(--rule-soft); padding-bottom:8px; margin-bottom:16px; }
@@ -44,12 +58,8 @@ export function getSubmitPage(): string {
   }
   input:focus, select:focus, textarea:focus { border-color:var(--accent); }
   textarea { resize:vertical; }
-  textarea.md { min-height:200px; font-family:'IBM Plex Mono',monospace; font-size:12.5px; line-height:1.7; overflow-y:hidden; }
-  #fMd:fullscreen { width:100vw; height:100vh; max-height:none; max-width:none; border:none; border-radius:0; padding:24px 6vw; font-size:14px; }
-  .draft-bar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:9px 14px; margin-bottom:14px; border:1px dashed var(--accent); background:rgba(200,85,61,.05); font-size:12.5px; color:var(--ink-2); }
-  .draft-bar button { font-size:11px; padding:4px 12px; border:1px solid var(--rule); background:var(--surface-2); cursor:pointer; }
-  .row { display:flex; gap:12px; } .row .field { flex:1; }
 
+  /* ===== 类目卡片 ===== */
   .cat-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
   .cat-card { border:1px solid var(--rule); background:var(--surface-2); padding:14px 12px; cursor:pointer; text-align:center; transition:all .15s; }
   .cat-card .cn { font-family:'Instrument Serif',serif; font-size:18px; display:block; }
@@ -74,6 +84,57 @@ export function getSubmitPage(): string {
   .check-row { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--ink-2); }
   .check-row input { width:auto; }
 
+  /* ===== 编辑器分栏 ===== */
+  .editor-wrap { display:grid; grid-template-columns:1fr 1fr; gap:0; border:1px solid var(--rule); background:var(--surface-2); overflow:hidden; }
+  .editor-left { display:flex; flex-direction:column; border-right:1px solid var(--rule); }
+  .editor-toolbar { display:flex; gap:2px; padding:6px 8px; border-bottom:1px solid var(--rule-soft); background:var(--surface); flex-wrap:wrap; align-items:center; }
+  .tb-btn { font-size:11px; padding:4px 9px; border:1px solid transparent; background:transparent; color:var(--ink-2); cursor:pointer; border-radius:3px; font-family:inherit; white-space:nowrap; }
+  .tb-btn:hover { background:var(--rule-soft); color:var(--ink); }
+  .tb-btn:active { background:var(--accent); color:#fff; }
+  .tb-sep { width:1px; background:var(--rule); margin:2px 4px; }
+  .tb-hint { font-size:10px; color:var(--ink-4); margin-left:auto; }
+  #fMd { flex:1; min-height:320px; max-height:600px; overflow-y:auto; font-family:'IBM Plex Mono',monospace; font-size:13px; line-height:1.7; padding:14px 16px; resize:none; border:none; outline:none; background:var(--surface-2); color:var(--ink); tab-size:2; }
+  #fMd:focus { background:#fff; }
+  #fMd:fullscreen { width:100vw; height:100vh; max-height:none; max-width:none; border:none; border-radius:0; padding:24px 6vw; font-size:14px; }
+  .editor-right { display:flex; flex-direction:column; }
+  .preview-header { font-family:'IBM Plex Mono',monospace; font-size:10px; letter-spacing:.2em; text-transform:uppercase; color:var(--ink-4); padding:8px 14px; border-bottom:1px solid var(--rule-soft); background:var(--surface); }
+  #preview { flex:1; padding:16px 18px; overflow-y:auto; font-size:14px; line-height:1.7; min-height:320px; max-height:600px; }
+  #preview h1, #preview h2, #preview h3 { font-family:'Instrument Serif',serif; font-weight:400; margin:1.2em 0 .4em; line-height:1.3; }
+  #preview h1 { font-size:24px; } #preview h2 { font-size:20px; } #preview h3 { font-size:17px; }
+  #preview p { margin:.6em 0; }
+  #preview a { color:var(--accent); }
+  #preview img { max-width:100%; border:1px solid var(--rule); margin:.5em 0; }
+  #preview ul, #preview ol { padding-left:1.5em; margin:.5em 0; }
+  #preview blockquote { border-left:3px solid var(--rule); padding-left:14px; color:var(--ink-2); margin:1em 0; }
+  #preview pre { background:var(--ink); color:var(--paper); padding:12px; overflow-x:auto; font-size:12px; font-family:'IBM Plex Mono',monospace; margin:1em 0; }
+  #preview code { font-family:'IBM Plex Mono',monospace; font-size:.88em; background:var(--rule-soft); padding:1px 4px; }
+  #preview pre code { background:none; padding:0; }
+  #preview hr { border:none; border-top:1px solid var(--rule); margin:1.4em 0; }
+  #preview del { color:var(--ink-3); }
+  #preview table.md-table { width:100%; border-collapse:collapse; margin:1em 0; font-size:13px; }
+  #preview table.md-table th, #preview table.md-table td { border:1px solid var(--rule-soft); padding:6px 10px; text-align:left; vertical-align:top; }
+  #preview table.md-table th { background:var(--surface); font-weight:600; font-size:12px; white-space:nowrap; }
+  #preview table.md-table tr:nth-child(even) td { background:rgba(255,255,255,.45); }
+
+  /* ===== 封面图 ===== */
+  .cover-section { margin-top:4px; }
+  .cover-drop { border:2px dashed var(--rule); border-radius:8px; padding:24px; text-align:center; cursor:pointer; transition:all .15s; color:var(--ink-3); font-size:13px; }
+  .cover-drop:hover, .cover-drop.dragover { border-color:var(--accent); background:rgba(200,85,61,.04); color:var(--ink-2); }
+  .cover-drop svg { width:28px; height:28px; margin-bottom:6px; opacity:.5; }
+  .cover-thumbs { display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; }
+  .cover-thumb { width:90px; height:60px; border-radius:6px; overflow:hidden; border:2px solid var(--rule); cursor:pointer; position:relative; flex-shrink:0; }
+  .cover-thumb.selected { border-color:var(--accent); box-shadow:0 0 0 2px rgba(200,85,61,.25); }
+  .cover-thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+  .cover-thumb .cover-check { position:absolute; top:3px; right:3px; width:18px; height:18px; background:var(--accent); border-radius:50%; display:none; align-items:center; justify-content:center; }
+  .cover-thumb.selected .cover-check { display:flex; }
+  .cover-thumb .cover-remove { position:absolute; top:2px; left:2px; width:18px; height:18px; background:rgba(0,0,0,.6); border-radius:50%; color:#fff; font-size:10px; display:none; align-items:center; justify-content:center; cursor:pointer; }
+  .cover-thumb:hover .cover-remove { display:flex; }
+  .cover-hint { font-size:11px; color:var(--ink-4); margin-top:6px; }
+  .cover-preview-row { display:flex; align-items:center; gap:12px; margin-top:10px; padding:10px 12px; background:var(--surface-2); border:1px solid var(--rule-soft); border-radius:6px; }
+  .cover-preview-img { width:80px; height:54px; border-radius:4px; object-fit:cover; border:1px solid var(--rule); }
+  .cover-preview-info { flex:1; font-size:12px; color:var(--ink-2); }
+  .cover-preview-info b { color:var(--ink); }
+
   .submit-bar { display:flex; justify-content:flex-end; gap:10px; margin-top:6px; }
   .btn { font-family:'IBM Plex Sans',sans-serif; font-size:13px; font-weight:600; padding:11px 34px; border:none; cursor:pointer; background:var(--accent); color:var(--surface); }
   .btn:hover { background:#B04830; }
@@ -95,7 +156,12 @@ export function getSubmitPage(): string {
   .toast { position:fixed; bottom:32px; left:50%; transform:translateX(-50%) translateY(16px); background:var(--ink); color:var(--paper); padding:10px 22px; font-size:13px; opacity:0; transition:all .3s; z-index:999; pointer-events:none; }
   .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
 
-  @media (max-width:640px){ .row{flex-direction:column;gap:0} .period-row{grid-template-columns:1fr 1fr;} }
+  @media (max-width:768px) {
+    .editor-wrap { grid-template-columns:1fr; }
+    .editor-left { border-right:none; border-bottom:1px solid var(--rule); }
+    .editor-right { min-height:280px; }
+    #preview { max-height:400px; }
+  }
 </style>
 </head>
 <body>
@@ -135,12 +201,33 @@ export function getSubmitPage(): string {
     news: ['开源发布','技术突破','融资动态','政策监管','模型评测','行业分析','AI 安全'],
     cases: ['入门级','进阶','完整项目','提示词','工作流','本地部署','避坑指南','效率提升']
   };
+  const BT = String.fromCharCode(96); // backtick character
+  const MD_TOOLBAR = [
+    { label:'H1', action:() => insertMd('# ') },
+    { label:'H2', action:() => insertMd('## ') },
+    { label:'H3', action:() => insertMd('### ') },
+    'sep',
+    { label:'粗体', action:() => wrapMd('**','**') },
+    { label:'斜体', action:() => wrapMd('*','*') },
+    { label:'删除线', action:() => wrapMd('~~','~~') },
+    'sep',
+    { label:'链接', action:() => wrapMd('[','](url)') },
+    { label:'图片', action:() => insertMd('![图片](url)') },
+    { label:'代码行', action:() => wrapMd(BT,BT) },
+    'sep',
+    { label:'代码块', action:() => insertMd(BT+BT+BT+'\n\n'+BT+BT+BT) },
+    { label:'引用', action:() => insertMd('> ') },
+    { label:'分割线', action:() => insertMd('\n---\n') },
+    { label:'表格', action:() => insertMd('\n| 列1 | 列2 |\n| --- | --- |\n| 内容 | 内容 |\n') },
+  ];
 
   let token = localStorage.getItem('apifree_token');
   let currentUser = null;
   let selMain = null, selSub = null;
   let pickedTags = [];
-  let periods = [];  // {name, start, end}
+  let periods = [];
+  let coverImages = [];   // [{url, file}]
+  let selectedCover = null;
 
   function authH() { return { 'Authorization':'Bearer '+token, 'Content-Type':'application/json' }; }
   function esc(s) { return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -174,9 +261,24 @@ export function getSubmitPage(): string {
     } catch(e) { document.getElementById('liErr').textContent = '网络错误'; }
   }
 
+  // ===== 步骤指示 =====
+  const STEPS = ['选择分类', '填写内容'];
+  function renderStepIndicator(step) {
+    return '<div class="step-bar">' +
+      STEPS.map((s, i) =>
+        '<div class="step-item ' + (i < step ? 'done' : (i === step ? 'active' : 'upcoming')) + '">' +
+          '<div class="step-num">' + (i + 1) + '</div>' +
+          '<div class="step-label">' + s + '</div>' +
+          (i < STEPS.length - 1 ? '<div class="step-line"></div>' : '') +
+        '</div>'
+      ).join('') +
+    '</div>';
+  }
+
   // ===== 第一步：选大类 =====
   function renderStep1() {
     document.getElementById('app').innerHTML =
+      renderStepIndicator(0) +
       '<div class="page-head"><h1>选择<em>大类</em></h1><p>我要投稿的内容属于哪个板块</p></div>' +
       '<div class="panel"><div class="cat-grid">' +
         NAV.map(n => '<div class="cat-card" onclick="pickMain(\\''+n.key+'\\')"><span class="cn">'+n.label+'</span><span class="en">'+n.key.toUpperCase()+'</span></div>').join('') +
@@ -188,13 +290,14 @@ export function getSubmitPage(): string {
   function renderStep2() {
     const n = MAIN_MAP[selMain];
     document.getElementById('app').innerHTML =
+      renderStepIndicator(1) +
       '<div class="page-head"><h1>'+n.label+' <em>· 子类</em></h1><p>选择具体分类</p></div>' +
       '<div class="panel"><div class="subtabs">' +
         n.subs.map(s => '<button class="subtab" onclick="pickSub(\\''+s.v+'\\')">'+s.label+'</button>').join('') +
       '</div></div>' +
       '<div class="submit-bar"><button class="btn btn-ghost" onclick="renderStep1()">上一步</button></div>';
   }
-  function pickSub(v) { selSub = v; pickedTags = []; periods = []; renderForm(); }
+  function pickSub(v) { selSub = v; pickedTags = []; periods = []; coverImages = []; selectedCover = null; renderForm(); }
 
   // ===== 第三步：分类专属表单 =====
   function renderForm() {
@@ -202,36 +305,50 @@ export function getSubmitPage(): string {
     const isApi = selMain === 'api';
     const isShort = isApi && selSub === 'short';
     const isLong = isApi && selSub === 'long';
-    const needMd = selMain === 'products' || selMain === 'news' || selMain === 'cases' || isEvents;
+    const hasMd = selMain === 'products' || selMain === 'news' || selMain === 'cases' || isEvents;
+    const isAdminUser = !!(currentUser && currentUser.is_admin);
 
     let html =
+      renderStepIndicator(2) +
       '<div class="page-head"><h1>填写<em>内容</em></h1><p>' + MAIN_MAP[selMain].label + ' · ' + subLabel(selSub) + ' · ' +
-      (currentUser && currentUser.is_admin ? '管理员投稿：<b>直接发布</b>，自动带官方标签' : '提交后由管理员审核，结果站内通知') + '</p></div>';
+      (isAdminUser ? '管理员投稿：<b>直接发布</b>，自动带官方标签' : '提交后由管理员审核，结果站内通知') + '</p></div>';
+
+    // ===== 封面图上传区（始终显示）=====
+    html += '<div class="panel cover-section">' +
+      '<h2>封面图 <span class="hint" style="font-weight:400;font-size:11px;color:var(--ink-4);margin-left:6px">（可选，影响列表卡片和社交分享预览）</span></h2>' +
+      '<div class="cover-drop" id="coverDrop" onclick="document.getElementById(\\'coverFileInput\\').click()">' +
+        '<div style="font-size:22px;margin-bottom:4px">🖼</div>' +
+        '<div>点击或拖拽图片到此处上传</div>' +
+        '<div style="font-size:11px;color:var(--ink-4);margin-top:4px">支持 PNG / JPG / WEBP，最大 1MB</div>' +
+      '</div>' +
+      '<input type="file" id="coverFileInput" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none" onchange="handleCoverFile(this.files[0])">' +
+      '<div id="coverThumbs" class="cover-thumbs"></div>' +
+      '<div class="cover-hint">已选封面：<span id="coverHintText">暂无</span></div>' +
+    '</div>';
 
     // 基础信息
     html += '<div class="panel"><h2>基础信息 / Basics</h2>' +
-      '<div class="row">' +
-        '<div class="field"><label>平台 / 名称 <span class="req">*</span></label><input id="fPlatform" placeholder="如 OpenAI、MLH、Kaggle"></div>' +
-        '<div class="field"><label>官方来源链接 <span class="req">*</span> <span class="hint">所有信息必须有官方来源</span></label><input id="fUrl" type="url" placeholder="https://...（官网/官方公告页）"></div>' +
+      '<div class="row" style="display:flex;gap:12px">' +
+        '<div class="field" style="flex:1"><label>平台 / 名称 <span class="req">*</span></label><input id="fPlatform" placeholder="如 OpenAI、MLH、Kaggle"></div>' +
+        '<div class="field" style="flex:1"><label>官方来源链接 <span class="req">*</span> <span class="hint">所有信息必须有官方来源</span></label><input id="fUrl" type="url" placeholder="https://...（官网/官方公告页）"></div>' +
       '</div>' +
       '<div class="field"><label>标题 <span class="req">*</span></label><input id="fTitle" placeholder="一句话说清这条内容"></div>' +
       '<div class="field"><label>简介 <span class="req">*</span> <span class="hint">卡片只展示第一段，点进去看全文</span></label><textarea id="fDesc" style="min-height:70px" placeholder="100 字以内简介"></textarea></div>' +
-      '<div class="row">' +
-        '<div class="field"><label>福利 / 亮点</label><input id="fBenefit" placeholder="如 $5 额度、冠军 ¥10万"></div>' +
-        '<div class="field"><label>截止日期</label><input id="fEnd" type="date"></div>' +
-      '</div>' +
-      '<p style="font-size:11px;color:var(--ink-4);margin-top:2px">投稿仅支持文字（Markdown）。外部视频 / 文章请直接贴社交媒体链接；图片会自动压缩到 1MB 以下。如有疑问联系管理员：18875233857@163.com</p></div>';
+      '<div class="row" style="display:flex;gap:12px">' +
+        '<div class="field" style="flex:1"><label>福利 / 亮点</label><input id="fBenefit" placeholder="如 $5 额度、冠军 ¥10万"></div>' +
+        '<div class="field" style="flex:1"><label>截止日期</label><input id="fEnd" type="date"></div>' +
+      '</div></div>';
 
     // 赛事结构化信息
     if (isEvents) {
       html += '<div class="panel"><h2>时间信息 / Timeline</h2>' +
-        '<div class="row">' +
-          '<div class="field"><label>报名开始</label><input id="fRegStart" type="datetime-local"></div>' +
-          '<div class="field"><label>报名截止</label><input id="fRegEnd" type="datetime-local"></div>' +
+        '<div class="row" style="display:flex;gap:12px">' +
+          '<div class="field" style="flex:1"><label>报名开始</label><input id="fRegStart" type="datetime-local"></div>' +
+          '<div class="field" style="flex:1"><label>报名截止</label><input id="fRegEnd" type="datetime-local"></div>' +
         '</div>' +
-        '<div class="row">' +
-          '<div class="field"><label>比赛开始</label><input id="fEventStart" type="datetime-local"></div>' +
-          '<div class="field"><label>比赛结束</label><input id="fEventEnd" type="datetime-local"></div>' +
+        '<div class="row" style="display:flex;gap:12px">' +
+          '<div class="field" style="flex:1"><label>比赛开始</label><input id="fEventStart" type="datetime-local"></div>' +
+          '<div class="field" style="flex:1"><label>比赛结束</label><input id="fEventEnd" type="datetime-local"></div>' +
         '</div>' +
         '<button class="add-period" onclick="addPeriod()">+ 添加自定义时间段（线下赛 / 半决赛 / 决赛等）</button>' +
         '<div id="periodList"></div></div>';
@@ -243,52 +360,51 @@ export function getSubmitPage(): string {
         '<div class="field"><label>自定义标签 <span class="hint">不参与检索，最多 5 个，逗号分隔</span></label><input id="fCustomTags" placeholder="如：具身智能，自动驾驶"></div></div>';
 
       html += '<div class="panel"><h2>其他信息 / Details</h2>' +
-        '<div class="row">' +
-          '<div class="field"><label>主要主办方</label><input id="fOrganizer" placeholder="如 阿里云、MIT"></div>' +
-          '<div class="field"><label>奖金规模</label><input id="fPrizePool" placeholder="如 ¥100 万"></div>' +
+        '<div class="row" style="display:flex;gap:12px">' +
+          '<div class="field" style="flex:1"><label>主要主办方</label><input id="fOrganizer" placeholder="如 阿里云、MIT"></div>' +
+          '<div class="field" style="flex:1"><label>奖金规模</label><input id="fPrizePool" placeholder="如 ¥100 万"></div>' +
         '</div>' +
         '<div class="field"><label>奖金细则</label><textarea id="fPrizeDetail" style="min-height:70px" placeholder="各名次奖金分配、实物奖、就业机会等"></textarea></div>' +
-        '<div class="field"><label>参赛要求</label><textarea id="fEligibility" style="min-height:60px" placeholder="学历 / 年龄 / 团队人数 / 地区限制等"></textarea></div>' +
-        '<div class="field"><label>其他内容 <span class="hint">支持 Markdown 自由写作</span></label><textarea id="fMd" class="md" oninput="mdInput(this)" placeholder="# 赛程介绍\\n\\n支持 Markdown：**加粗**、[链接](https://...)、![图片](https://...)"></textarea></div></div>';
+        '<div class="field"><label>参赛要求</label><textarea id="fEligibility" style="min-height:60px" placeholder="学历 / 年龄 / 团队人数 / 地区限制等"></textarea></div></div>';
     }
 
-    // 产品 / 资讯 / 案例：Markdown 为主
-    if (!isEvents && !isApi) {
-      html += '<div class="panel"><h2>正文 / Markdown</h2>' +
-        '<div class="field"><label>正文 <span class="req">*</span> <span class="hint">以 Markdown 写作，图片与超链接请直接使用 URL 形式，减少服务器占用</span></label>' +
-        '<textarea id="fMd" class="md" oninput="mdInput(this)" placeholder="# 标题\\n\\n介绍、使用体验、对比…\\n\\n- 亮点一\\n- 亮点二\\n\\n[官网](https://...)"></textarea></div></div>';
-      html += '<div class="panel"><h2>标签 / Tags</h2>' +
-        '<div class="field"><label>官方标签 <span class="hint">可检索</span></label><div class="chip-box">' +
-          TAG_POOLS[selMain].map(t => '<span class="chip" data-t="'+t+'" onclick="toggleTag(this)">'+t+'</span>').join('') +
-        '</div></div></div>';
+    // Markdown 编辑器（产品/资讯/案例/赛事均有）
+    if (hasMd) {
+      const mdPlaceholder = isEvents
+        ? '# 赛程介绍\n\n支持 Markdown：**加粗**、[链接](https://...)、![图片](https://...)\n\n## 报名方式\n\n...\n\n## 奖金设置\n\n...'
+        : '# 标题\n\n介绍、使用体验、对比…\n\n- 亮点一\n- 亮点二\n\n[官网](https://...)';
+      html += '<div class="panel"><h2>正文 / Markdown <span class="hint" style="font-weight:400;font-size:11px;color:var(--ink-4);margin-left:6px">左侧编辑，右侧实时预览</span></h2>' +
+        '<div class="editor-wrap">' +
+          '<div class="editor-left">' +
+            '<div class="editor-toolbar" id="mdToolbar"></div>' +
+            '<textarea id="fMd" placeholder="'+mdPlaceholder.replace(/</g,'&lt;').replace(/>/g,'&gt;')+'" oninput="onMdInput(this)" onclick="onMdClick()"></textarea>' +
+          '</div>' +
+          '<div class="editor-right">' +
+            '<div class="preview-header">预览 / Preview</div>' +
+            '<div id="preview"></div>' +
+          '</div>' +
+        '</div></div>';
+    } else if (isApi) {
+      // API 补充说明（简短）
+      html += '<div class="panel"><h2>补充说明 <span class="hint" style="font-weight:400;font-size:11px;color:var(--ink-4);margin-left:6px">Markdown 支持</span></h2>' +
+        '<div class="editor-wrap">' +
+          '<div class="editor-left">' +
+            '<div class="editor-toolbar" id="mdToolbar"></div>' +
+            '<textarea id="fMd" placeholder="领取方式、限制条款等" oninput="onMdInput(this)" onclick="onMdClick()"></textarea>' +
+          '</div>' +
+          '<div class="editor-right">' +
+            '<div class="preview-header">预览 / Preview</div>' +
+            '<div id="preview"></div>' +
+          '</div>' +
+        '</div></div>';
     }
 
-    // API 福利
-    if (isApi) {
-      html += '<div class="panel"><h2>API 信息 / API</h2>' +
-        '<div class="field"><label class="check-row"><input type="checkbox" id="fIsLlm" checked> 这是大模型（LLM）API</label></div>';
-      if (isShort) {
-        html +=
-        '<div class="field"><label>活动持续时间 <span class="req">*</span></label><input id="fDuration" placeholder="如 8月1日 - 8月31日"></div>' +
-        '<div class="row">' +
-          '<div class="field"><label>赠送 Token 数 <span class="req">*</span></label><input id="fToken" placeholder="如 2000 万"></div>' +
-          '<div class="field"><label>模型 <span class="req">*</span></label><input id="fModel" placeholder="如 GLM-4 / GPT-4o"></div>' +
-        '</div>' +
-        '<div class="row">' +
-          '<div class="field"><label>并发数 <span class="req">*</span></label><input id="fConc" type="number" min="1" placeholder="如 2"></div>' +
-          '<div class="field"><label>每分钟请求限制 RPM <span class="req">*</span></label><input id="fRpm" type="number" min="1" placeholder="如 60"></div>' +
-        '</div>';
-      } else {
-        html +=
-        '<div class="field"><label>福利说明 <span class="req">*</span> <span class="hint">如果不是直接送 Token，请注明是什么形式的福利</span></label><textarea id="fBenefitNote" style="min-height:70px" placeholder="如 每月 100 万免费 Token / $5 月度额度 / 开源模型免费推理"></textarea></div>';
-      }
-      html += '<div class="field"><label>补充说明 <span class="hint">Markdown</span></label><textarea id="fMd" class="md" oninput="mdInput(this)" placeholder="领取方式、限制条款等"></textarea></div></div>';
-      html += '<div class="panel"><h2>标签 / Tags</h2><div class="field"><label>官方标签</label><div class="chip-box">' +
+    // 标签
+    html += '<div class="panel"><h2>标签 / Tags</h2>' +
+      '<div class="field"><label>官方标签 <span class="hint">可检索</span></label><div class="chip-box">' +
         TAG_POOLS[selMain].map(t => '<span class="chip" data-t="'+t+'" onclick="toggleTag(this)">'+t+'</span>').join('') +
       '</div></div></div>';
-    }
 
-    const isAdminUser = !!(currentUser && currentUser.is_admin);
     html += '<div class="err" id="fErr"></div>' +
       '<div class="submit-bar">' +
         '<button class="btn btn-ghost" onclick="renderStep2()">上一步</button>' +
@@ -296,170 +412,216 @@ export function getSubmitPage(): string {
       '</div>';
 
     document.getElementById('app').innerHTML = html;
+    buildMdToolbar();
     renderPeriods();
-    injectMdToolbar();
     bindDraftEvents();
     subOfferDraft();
+    setupCoverDragDrop();
+    updatePreview();
   }
 
-  // ===== 长文编辑：自适应高度 + 字数 + 全屏 + 草稿 =====
-  const SUB_DRAFT_KEY = 'rhino_submit_draft';
-  let subDraftTimer = null;
-
-  function mdInput(el) {
-    el.style.height = 'auto';
-    el.style.height = Math.min(el.scrollHeight + 2, 900) + 'px';
-    const n = el.value.length;
-    const c = document.getElementById('mdCount');
-    if (c) c.textContent = n + ' / 50000' + (n > 48000 ? ' ⚠ 接近上限' : '');
+  // ===== Markdown 工具栏 =====
+  function buildMdToolbar() {
+    const bar = document.getElementById('mdToolbar');
+    if (!bar) return;
+    bar.innerHTML = MD_TOOLBAR.map((item, i) => {
+      if (item === 'sep') return '<div class="tb-sep"></div>';
+      return '<button type="button" class="tb-btn" onclick="toolbarAction(' + i + ')">' + esc(item.label) + '</button>';
+    }).join('') + '<span class="tb-hint">Markdown 语法 · 右侧实时预览</span>';
+    // 保存工具栏动作引用
+    window._mdActions = MD_TOOLBAR.filter(x => x !== 'sep').map(x => x.action);
   }
-  function fullscreenMd() {
-    const md = document.getElementById('fMd');
-    if (!md) return;
-    if (document.fullscreenElement) { document.exitFullscreen(); return; }
-    if (md.requestFullscreen) md.requestFullscreen();
+  function toolbarAction(i) {
+    if (window._mdActions && window._mdActions[i]) window._mdActions[i]();
   }
-  function bindDraftEvents() {
-    const app = document.getElementById('app');
-    if (!app || app._draftBound) return;
-    app._draftBound = true;
-    app.addEventListener('input', subSaveDraft);
-    app.addEventListener('change', subSaveDraft);
-  }
-  function subCollectDraft() {
-    const fields = {};
-    document.querySelectorAll('#app input[id], #app select[id], #app textarea[id]').forEach(function(el) {
-      if (el.type === 'checkbox') fields[el.id] = el.checked ? '1' : '';
-      else fields[el.id] = el.value;
-    });
-    return { t: Date.now(), main: selMain, sub: selSub, tags: pickedTags, periods: periods, fields: fields };
-  }
-  function subSaveDraft() {
-    clearTimeout(subDraftTimer);
-    subDraftTimer = setTimeout(function() {
-      try {
-        const d = subCollectDraft();
-        const has = Object.values(d.fields).some(function(v) { return v; }) || d.tags.length || d.periods.length;
-        if (has) localStorage.setItem(SUB_DRAFT_KEY, JSON.stringify(d));
-      } catch (e) {}
-    }, 800);
-  }
-  function subClearDraft() { try { localStorage.removeItem(SUB_DRAFT_KEY); } catch (e) {} }
-  function subOfferDraft() {
-    let d = null;
-    try { d = JSON.parse(localStorage.getItem(SUB_DRAFT_KEY) || 'null'); } catch (e) {}
-    if (!d || !d.fields || !d.main || !d.sub) return;
-    const has = Object.values(d.fields).some(function(v) { return v; }) || (d.tags && d.tags.length) || (d.periods && d.periods.length);
-    if (!has) return;
-    const app = document.getElementById('app');
-    const first = app && app.querySelector('.panel');
-    if (!first) return;
-    const bar = document.createElement('div');
-    bar.className = 'draft-bar';
-    bar.innerHTML = '📝 检测到未提交的草稿（' + new Date(d.t).toLocaleString('zh-CN') + '）' +
-      '<button type="button" onclick="subRestoreDraft()">恢复草稿</button>' +
-      '<button type="button" onclick="subDiscardDraft(this)">丢弃</button>';
-    app.insertBefore(bar, first);
-  }
-  function subRestoreDraft() {
-    let d = null;
-    try { d = JSON.parse(localStorage.getItem(SUB_DRAFT_KEY) || 'null'); } catch (e) {}
-    if (!d || !d.fields || !d.main || !d.sub) return;
-    selMain = d.main; selSub = d.sub;
-    pickedTags = d.tags || []; periods = d.periods || [];
-    renderForm();
-    Object.keys(d.fields).forEach(function(id) {
-      const el = document.getElementById(id);
-      if (!el) return;
-      if (el.type === 'checkbox') el.checked = d.fields[id] === '1';
-      else el.value = d.fields[id];
-    });
-    document.querySelectorAll('.chip-box .chip').forEach(function(ch) {
-      if (pickedTags.indexOf(ch.dataset.t) >= 0) ch.classList.add('on');
-    });
-    const md = document.getElementById('fMd'); if (md) mdInput(md);
-    toast('草稿已恢复');
-  }
-  function subDiscardDraft(btn) { subClearDraft(); const bar = btn.parentNode; if (bar) bar.remove(); }
-  window.addEventListener('beforeunload', function(e) {
-    const anyVal = Array.prototype.some.call(document.querySelectorAll('#app input[id], #app textarea[id]'), function(el) {
-      return el.type !== 'checkbox' && el.value && el.value.trim();
-    });
-    if (anyVal) { e.preventDefault(); e.returnValue = ''; }
-  });
-
-  // ===== MD 编辑器工具条：图片压缩上传（<1MB）=====
-  function injectMdToolbar() {
-    const md = document.getElementById('fMd');
-    if (!md || document.getElementById('mdTools')) return;
-    const bar = document.createElement('div');
-    bar.id = 'mdTools';
-    bar.style.cssText = 'display:flex;gap:8px;align-items:center;margin-bottom:6px';
-    bar.innerHTML =
-      '<button type="button" class="btn btn-ghost" style="padding:5px 14px;font-weight:400" onclick="pickImage()">插入图片（自动压缩至 1MB 内）</button>' +
-      '<button type="button" class="btn btn-ghost" style="padding:5px 14px;font-weight:400" onclick="fullscreenMd()">⤢ 全屏编辑</button>' +
-      '<span style="font-size:11px;color:var(--ink-4)">仅限文字 Markdown，外部视频/文章请贴链接</span>' +
-      '<span id="mdCount" style="font-size:11px;color:var(--ink-4);margin-left:auto">0 / 50000</span>' +
-      '<input type="file" id="imgFile" accept="image/*" style="display:none">';
-    md.parentNode.insertBefore(bar, md);
-    document.getElementById('imgFile').addEventListener('change', function() {
-      if (this.files && this.files[0]) uploadImage(this.files[0]);
-      this.value = '';
-    });
-  }
-  function pickImage() { document.getElementById('imgFile').click(); }
-
-  // Canvas 压缩：迭代降尺寸/质量直到 <1MB
-  async function compressImage(file) {
-    const MAX = 1024 * 1024;
-    const img = await new Promise((res, rej) => {
-      const i = new Image();
-      i.onload = () => res(i);
-      i.onerror = rej;
-      i.src = URL.createObjectURL(file);
-    });
-    let w = img.naturalWidth, h = img.naturalHeight, q = 0.85;
-    const type = 'image/webp';
-    let blob;
-    for (;;) {
-      const c = document.createElement('canvas');
-      // 限制最长边 2000px
-      const scale = Math.min(1, 2000 / Math.max(w, h));
-      c.width = Math.round(w * scale); c.height = Math.round(h * scale);
-      const ctx = c.getContext('2d');
-      ctx.drawImage(img, 0, 0, c.width, c.height);
-      blob = await new Promise(r => c.toBlob(b => r(b), type, q));
-      if (blob.size <= MAX || (q <= 0.5 && scale <= 0.3)) break;
-      if (q > 0.5) q -= 0.15; else { w = Math.round(w * 0.7); h = Math.round(h * 0.7); }
-    }
-    return blob;
-  }
-
-  async function uploadImage(file) {
-    toast('压缩上传中…');
-    try {
-      const blob = await compressImage(file);
-      if (blob.size > 1024 * 1024) { toast('压缩后仍超过 1MB，请换更小的图片'); return; }
-      const r = await fetch('/api/upload', {
-        method: 'POST',
-        headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': blob.type || 'image/webp' },
-        body: blob
-      }).then(r => r.json());
-      if (!r.success) { toast(r.error || '上传失败'); return; }
-      insertAtCursor('fMd', '\\n![图片](' + r.url + ')\\n');
-      toast('图片已插入');
-    } catch (e) { toast('上传失败'); }
-  }
-
-  function insertAtCursor(id, text) {
-    const el = document.getElementById(id);
+  function insertMd(text) {
+    const el = document.getElementById('fMd');
     if (!el) return;
     const s = el.selectionStart, e = el.selectionEnd;
     el.value = el.value.slice(0, s) + text + el.value.slice(e);
     el.selectionStart = el.selectionEnd = s + text.length;
     el.focus();
+    onMdInput(el);
+  }
+  function wrapMd(before, after) {
+    const el = document.getElementById('fMd');
+    if (!el) return;
+    const s = el.selectionStart, e = el.selectionEnd;
+    const selected = el.value.slice(s, e);
+    if (selected) {
+      el.value = el.value.slice(0, s) + before + selected + after + el.value.slice(e);
+      el.selectionStart = s + before.length;
+      el.selectionEnd = s + before.length + selected.length;
+    } else {
+      el.value = el.value.slice(0, s) + before + after + el.value.slice(e);
+      el.selectionStart = el.selectionEnd = s + before.length;
+    }
+    el.focus();
+    onMdInput(el);
   }
 
+  // ===== 实时预览 =====
+  function onMdInput(el) {
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 600) + 'px';
+    updatePreview();
+  }
+  function onMdClick() { /* keep focus */ }
+  function updatePreview() {
+    const md = document.getElementById('fMd');
+    const pv = document.getElementById('preview');
+    if (!md || !pv) return;
+    pv.innerHTML = mdToHtml(md.value);
+  }
+  function mdToHtml(md) {
+    if (!md) return '<p style="color:var(--ink-4);font-style:italic">开始输入 Markdown 后预览将在此处显示…</p>';
+    const lines = String(md).split('\n');
+    const out = [];
+    let inCode = false, listType = null, para = [];
+    const flushP = () => { if (para.length) { out.push('<p>' + inlineMd(para.join(' ')) + '</p>'); para = []; } };
+    const closeList = () => { if (listType) { out.push('</' + listType + '>'); listType = null; } };
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (line.trim().startsWith(BT+BT+BT)) {
+        flushP(); closeList();
+        if (inCode) { out.push('</code></pre>'); inCode = false; }
+        else { out.push('<pre><code>'); inCode = true; }
+        continue;
+      }
+      if (inCode) { out.push(esc(line)); continue; }
+      const t = line.trim();
+      if (!t) { flushP(); closeList(); continue; }
+      if (t.includes('|') && i + 1 < lines.length && /^[|:\\s-]+$/.test(lines[i+1].trim()) && lines[i+1].trim().includes('-')) {
+        flushP(); closeList();
+        const header = t.replace(/^\\|/,'').replace(/\\|$/,'').split('|').map(c=>c.trim());
+        let j = i + 2;
+        const rows = [];
+        while (j < lines.length && lines[j].includes('|') && lines[j].trim()) { rows.push(lines[j].trim().replace(/^\\|/,'').replace(/\\|$/,'').split('|').map(c=>c.trim())); j++; }
+        out.push('<table class="md-table"><thead><tr>' + header.map(c=>'<th>'+inlineMd(c)+'</th>').join('') + '</tr></thead><tbody>' +
+          rows.map(r=>'<tr>' + r.map(c=>'<td>'+inlineMd(c)+'</td>').join('') + '</tr>').join('') + '</tbody></table>');
+        i = j - 1; continue;
+      }
+      const h = t.match(/^(#{1,4})\\s+(.*)/);
+      if (h) { flushP(); closeList(); const lv = h[1].length; out.push('<h' + lv + '>' + inlineMd(h[2]) + '</h' + lv + '>'); continue; }
+      if (t === '---' || t === '***') { flushP(); closeList(); out.push('<hr>'); continue; }
+      if (t.startsWith('&gt;') || t.startsWith('>')) { flushP(); closeList(); out.push('<blockquote>' + inlineMd(t.replace(/^&gt;\\s?|^>\\s?/, '')) + '</blockquote>'); continue; }
+      const ul = t.match(/^[-*+]\\s+(.*)/);
+      const ol = t.match(/^\\d+\\.\\s+(.*)/);
+      if (ul) { flushP(); if (listType !== 'ul') { closeList(); out.push('<ul>'); listType = 'ul'; } out.push('<li>' + inlineMd(ul[1]) + '</li>'); continue; }
+      if (ol) { flushP(); if (listType !== 'ol') { closeList(); out.push('<ol>'); listType = 'ol'; } out.push('<li>' + inlineMd(ol[1]) + '</li>'); continue; }
+      para.push(t);
+    }
+    if (inCode) out.push('</code></pre>');
+    flushP(); closeList();
+    return out.join('\\n');
+  }
+  function inlineMd(s) {
+    let h = esc(s);
+    h = h.replace(/\\!\\[([^\\]]*)\\]\\(([^)\\s]+)\\)/g, '<img src="$2" alt="$1" loading="lazy">');
+    h = h.replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^)\\s]+)\\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    h = h.replace(/\\[([^\\]]+)\\]\\((\\/(?:content|media)\\/[^)\\s]*)\\)/g, '<a href="$2">$1</a>');
+    h = h.replace(/\\*\\*([^*]+)\\*\\*/g, '<b>$1</b>');
+    h = h.replace(/(?<!\\*)\\*([^*]+)\\*(?!\\*)/g, '<i>$1</i>');
+    h = h.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+    h = h.replace(new RegExp(BT + '([^' + BT + ']+)' + BT, 'g'), '<code>$1</code>');
+    return h;
+  }
+
+  // ===== 封面图上传 =====
+  function handleCoverFile(file) {
+    if (!file || !file.type.startsWith('image/')) { toast('请选择图片文件'); return; }
+    if (file.size > 1024 * 1024) { toast('图片需压缩到 1MB 以内'); return; }
+    const reader = new FileReader();
+    reader.onload = async function(e) {
+      const dataUrl = e.target.result;
+      // 压缩
+      try {
+        const blob = await compressImageFile(file);
+        if (blob.size > 1024 * 1024) { toast('压缩后仍超过 1MB，请换更小的图片'); return; }
+        toast('上传中…');
+        const r = await fetch('/api/upload', {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': blob.type || 'image/webp' },
+          body: blob
+        }).then(r => r.json());
+        if (!r.success) { toast(r.error || '上传失败'); return; }
+        const url = r.url;
+        coverImages.push({ url, thumb: dataUrl });
+        if (coverImages.length === 1) selectedCover = url;
+        renderCoverThumbs();
+        toast('封面图已上传');
+      } catch(err) { toast('处理图片失败'); }
+    };
+    reader.readAsDataURL(file);
+  }
+  function compressImageFile(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const MAX = 1024 * 1024;
+        let w = img.naturalWidth, h = img.naturalHeight, q = 0.85;
+        const type = file.type === 'image/png' ? 'image/webp' : file.type;
+        let blob;
+        for (;;) {
+          const c = document.createElement('canvas');
+          const scale = Math.min(1, 2000 / Math.max(w, h));
+          c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          blob = new Promise(r => c.toBlob(b => r(b), type, q));
+          blob.then(b => {
+            if (b.size <= MAX || (q <= 0.5 && scale <= 0.3)) { resolve(b); return; }
+            if (q > 0.5) q -= 0.15; else { w = Math.round(w * 0.7); h = Math.round(h * 0.7); }
+          });
+          return;
+        }
+      };
+      img.onerror = reject;
+      img.src = URL.createObjectURL(file);
+    });
+  }
+  function renderCoverThumbs() {
+    const box = document.getElementById('coverThumbs');
+    const hint = document.getElementById('coverHintText');
+    if (!box) return;
+    if (coverImages.length === 0) {
+      box.innerHTML = '';
+      if (hint) hint.textContent = '暂无';
+      return;
+    }
+    box.innerHTML = coverImages.map((img, i) =>
+      '<div class="cover-thumb' + (selectedCover === img.url ? ' selected' : '') + '" onclick="selectCover(' + i + ')">' +
+        '<img src="' + esc(img.thumb) + '" alt="封面' + (i+1) + '">' +
+        '<div class="cover-check">✓</div>' +
+        '<div class="cover-remove" onclick="event.stopPropagation();removeCover(' + i + ')">×</div>' +
+      '</div>'
+    ).join('');
+    if (hint) hint.textContent = selectedCover ? '已选封面图 #'+(coverImages.indexOf(coverImages.find(x=>x.url===selectedCover))+1) : '请选择一张作为封面';
+  }
+  function selectCover(i) {
+    selectedCover = coverImages[i].url;
+    renderCoverThumbs();
+  }
+  function removeCover(i) {
+    coverImages.splice(i, 1);
+    if (selectedCover === (coverImages[i] ? coverImages[i].url : null)) {
+      selectedCover = coverImages.length ? coverImages[0].url : null;
+    }
+    renderCoverThumbs();
+  }
+  function setupCoverDragDrop() {
+    const drop = document.getElementById('coverDrop');
+    if (!drop) return;
+    drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('dragover'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('dragover'));
+    drop.addEventListener('drop', e => {
+      e.preventDefault();
+      drop.classList.remove('dragover');
+      if (e.dataTransfer.files.length) handleCoverFile(e.dataTransfer.files[0]);
+    });
+  }
+
+  // ===== 辅助函数 =====
   function subLabel(v) {
     let r = ''; NAV.forEach(n => n.subs.forEach(s => { if (s.v===v) r = s.label; }));
     return r;
@@ -485,6 +647,86 @@ export function getSubmitPage(): string {
 
   function val(id) { const el = document.getElementById(id); return el ? el.value.trim() : ''; }
 
+  // ===== 草稿 =====
+  const SUB_DRAFT_KEY = 'rhino_submit_draft';
+  let subDraftTimer = null;
+  function bindDraftEvents() {
+    const app = document.getElementById('app');
+    if (!app || app._draftBound) return;
+    app._draftBound = true;
+    app.addEventListener('input', subSaveDraft);
+    app.addEventListener('change', subSaveDraft);
+  }
+  function subCollectDraft() {
+    const fields = {};
+    document.querySelectorAll('#app input[id], #app select[id], #app textarea[id]').forEach(function(el) {
+      if (el.type === 'checkbox') fields[el.id] = el.checked ? '1' : '';
+      else fields[el.id] = el.value;
+    });
+    return { t: Date.now(), main: selMain, sub: selSub, tags: pickedTags, periods: periods, coverImages: coverImages, selectedCover: selectedCover, fields: fields };
+  }
+  function subSaveDraft() {
+    clearTimeout(subDraftTimer);
+    subDraftTimer = setTimeout(function() {
+      try {
+        const d = subCollectDraft();
+        const has = Object.values(d.fields).some(function(v) { return v; }) || d.tags.length || d.periods.length || d.coverImages.length;
+        if (has) localStorage.setItem(SUB_DRAFT_KEY, JSON.stringify(d));
+      } catch (e) {}
+    }, 800);
+  }
+  function subClearDraft() { try { localStorage.removeItem(SUB_DRAFT_KEY); } catch (e) {} }
+  function subOfferDraft() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(SUB_DRAFT_KEY) || 'null'); } catch (e) {}
+    if (!d || !d.fields || !d.main || !d.sub) return;
+    const has = Object.values(d.fields).some(function(v) { return v; }) || (d.tags && d.tags.length) || (d.periods && d.periods.length) || (d.coverImages && d.coverImages.length);
+    if (!has) return;
+    const app = document.getElementById('app');
+    const first = app && app.querySelector('.panel');
+    if (!first) return;
+    const bar = document.createElement('div');
+    bar.className = 'draft-bar';
+    bar.style.cssText = 'display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 14px;margin-bottom:14px;border:1px dashed var(--accent);background:rgba(200,85,61,.05);font-size:12.5px;color:var(--ink-2);';
+    bar.innerHTML = '📝 检测到未提交的草稿（' + new Date(d.t).toLocaleString('zh-CN') + '）' +
+      '<button type="button" onclick="subRestoreDraft()" style="font-size:11px;padding:4px 12px;border:1px solid var(--rule);background:var(--surface-2);cursor:pointer">恢复草稿</button>' +
+      '<button type="button" onclick="subDiscardDraft(this)" style="font-size:11px;padding:4px 12px;border:1px solid var(--rule);background:var(--surface-2);cursor:pointer">丢弃</button>';
+    app.insertBefore(bar, first);
+  }
+  function subRestoreDraft() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(SUB_DRAFT_KEY) || 'null'); } catch (e) {}
+    if (!d || !d.fields || !d.main || !d.sub) return;
+    selMain = d.main; selSub = d.sub;
+    pickedTags = d.tags || []; periods = d.periods || [];
+    coverImages = d.coverImages || []; selectedCover = d.selectedCover || null;
+    renderForm();
+    Object.keys(d.fields).forEach(function(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (el.type === 'checkbox') el.checked = d.fields[id] === '1';
+      else el.value = d.fields[id];
+    });
+    document.querySelectorAll('.chip-box .chip').forEach(function(ch) {
+      if (pickedTags.indexOf(ch.dataset.t) >= 0) ch.classList.add('on');
+    });
+    const md = document.getElementById('fMd'); if (md) { mdInput(md); updatePreview(); }
+    renderCoverThumbs();
+    toast('草稿已恢复');
+  }
+  function subDiscardDraft(btn) { subClearDraft(); const bar = btn.parentNode; if (bar) bar.remove(); }
+  function mdInput(el) {
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 600) + 'px';
+  }
+  window.addEventListener('beforeunload', function(e) {
+    const anyVal = Array.prototype.some.call(document.querySelectorAll('#app input[id], #app textarea[id]'), function(el) {
+      return el.type !== 'checkbox' && el.value && el.value.trim();
+    });
+    if (anyVal) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  // ===== 提交 =====
   async function doSubmit() {
     const err = document.getElementById('fErr');
     err.textContent = '';
@@ -504,6 +746,7 @@ export function getSubmitPage(): string {
       benefit_amount: val('fBenefit'),
       end_date: (val('fEnd') || '').trim().slice(0, 10) || null,
       content_md: val('fMd'),
+      cover_image: selectedCover,
       tags: pickedTags,
       extra_data: {}
     };
@@ -520,7 +763,7 @@ export function getSubmitPage(): string {
       };
     }
     if (selMain === 'api') {
-      body.is_llm_api = document.getElementById('fIsLlm').checked;
+      body.is_llm_api = document.getElementById('fIsLlm') ? document.getElementById('fIsLlm').checked : false;
       if (selSub === 'short') {
         body.extra_data = {
           duration_note: val('fDuration'), token_amount: val('fToken'),
@@ -540,15 +783,26 @@ export function getSubmitPage(): string {
       if (r.success) {
         subClearDraft();
         const published = !!r.published;
-        document.getElementById('app').innerHTML =
-          '<div class="ok-box"><h2>' + (published ? '已<em>发布</em>' : '投稿<em>成功</em>') + '</h2>' +
-          '<p>'+esc(r.message)+'</p>' +
-          '<button class="btn" onclick="resetAll()">再投一篇</button> ' +
-          '<a class="btn btn-ghost" style="display:inline-block;text-decoration:none;line-height:40px;padding:0 24px" href="/">返回首页</a></div>';
+        const successHtml = published
+          ? '<div class="ok-box"><h2>已<em>发布</em></h2>' +
+            '<p>'+esc(r.message)+'</p>' +
+            '<p style="margin-top:12px;font-size:13px;color:var(--ink-3)">你的内容已作为官方收录发布</p>' +
+            '<div style="margin-top:20px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">' +
+              '<a class="btn" href="/" style="text-decoration:none;line-height:40px;padding:0 24px">返回首页</a>' +
+              '<button class="btn btn-ghost" onclick="resetAll()">再投一篇</button>' +
+            '</div></div>'
+          : '<div class="ok-box"><h2>投稿<em>成功</em></h2>' +
+            '<p>'+esc(r.message)+'</p>' +
+            '<p style="margin-top:12px;font-size:13px;color:var(--ink-3)">管理员审核通过后将通过站内通知告知你</p>' +
+            '<div style="margin-top:20px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">' +
+              '<a class="btn" href="/" style="text-decoration:none;line-height:40px;padding:0 24px">返回首页</a>' +
+              '<button class="btn btn-ghost" onclick="resetAll()">再投一篇</button>' +
+            '</div></div>';
+        document.getElementById('app').innerHTML = successHtml;
       } else err.textContent = r.error || '投稿失败';
     } catch(e) { err.textContent = '网络错误'; }
   }
-  function resetAll() { selMain=null; selSub=null; pickedTags=[]; periods=[]; renderStep1(); }
+  function resetAll() { selMain=null; selSub=null; pickedTags=[]; periods=[]; coverImages=[]; selectedCover=null; renderStep1(); }
 
   function toast(msg) { const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2200); }
 

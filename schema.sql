@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS activities (
   sub_cat TEXT,                 -- events: hackathon/contest/algorithm/aigc/other; products: hot/featured; api: long/short; news: release/industry; cases: practice/tutorial
   -- 结构化投稿内容
   content_md TEXT,              -- 正文 Markdown
+  cover_image TEXT,             -- 封面图 URL（首图或用户指定）
   extra_data TEXT,              -- 结构化 JSON（赛事时间线/奖金/主办方、API 参数等）
   is_llm_api INTEGER NOT NULL DEFAULT 0,  -- 是否大模型 API
   tags TEXT,                    -- 官方标签（逗号分隔，可检索）
@@ -96,6 +97,8 @@ CREATE TABLE IF NOT EXISTS agent_logs (
 CREATE INDEX IF NOT EXISTS idx_activities_status ON activities(status);
 CREATE INDEX IF NOT EXISTS idx_activities_source ON activities(source);
 CREATE INDEX IF NOT EXISTS idx_activities_category ON activities(category);
+CREATE INDEX IF NOT EXISTS idx_activities_main_cat ON activities(main_cat);
+CREATE INDEX IF NOT EXISTS idx_activities_sub_cat ON activities(sub_cat);
 CREATE INDEX IF NOT EXISTS idx_activities_is_time_limited ON activities(is_time_limited);
 CREATE INDEX IF NOT EXISTS idx_activities_upvotes ON activities(upvotes DESC);
 CREATE INDEX IF NOT EXISTS idx_upvotes_user ON upvotes(user_id);

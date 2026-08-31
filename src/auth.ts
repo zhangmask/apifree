@@ -2,13 +2,21 @@
 // 邮箱密码注册/登录，JWT token
 // 密码用 PBKDF2 哈希（Cloudflare Workers 原生支持 Web Crypto API）
 
-// JWT 签名密钥 —— 部署时务必用 wrangler secret put JWT_SECRET 设置
-// 本地回退值仅用于开发，生产环境会被 env.JWT_SECRET 覆盖
-const JWT_SECRET_FALLBACK = 'apifree-dev-secret-change-me';
+// JWT 签名密钥 —— 部署时必须用 wrangler secret put JWT_SECRET 设置
+// 若未设置，应用将无法启动（此处抛错而非使用弱回退密钥）
 let _jwtSecret: string | null = null;
 function getJwtSecret(env?: any): string {
-  if (env?.JWT_SECRET) _jwtSecret = env.JWT_SECRET;
-  return _jwtSecret || JWT_SECRET_FALLBACK;
+  if (env?.JWT_SECRET) {
+    _jwtSecret = env.JWT_SECRET;
+  } else if (_jwtSecret) {
+    return _jwtSecret;
+  } else {
+    // 开发环境用环境变量，生产环境必须配置 secret
+    const secret = Deno?.env?.get('JWT_SECRET') ?? process?.env?.JWT_SECRET;
+    if (secret) return _jwtSecret = secret;
+    throw new Error('JWT_SECRET 未配置，请在 wrangler.toml 的 [vars] 或通过 wrangler secret 设置 JWT_SECRET');
+  }
+  return _jwtSecret;
 }
 
 export interface AuthUser {
@@ -148,12 +156,18 @@ export interface Env {
 }
 
 // ===== CORS =====
-export function corsHeaders(): Record<string, string> {
+// 允许任何 origin（Workers 限制不支持 cookie + CORS 组合），但生产建议改为固定域名
+export function corsHeaders(origin?: string): Record<string, string> {
+  const allowedOrigin = origin && origin !== 'null' ? origin : '*';
   return {
     'Content-Type': 'application/json',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-User-Id'
+    'Access-Control-Allow-Origin': allowedOrigin,
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    // 安全响应头
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer'
   };
 }
 

@@ -3,6 +3,7 @@
 // AI 内容通过 <script type="application/ld+json"> 与 hidden 区块呈现，不占用人类视界
 
 export async function getContentPage(env: any, id: number, request: Request): Promise<string> {
+  const base = new URL(request.url).origin;
   const a = await env.DB.prepare(
     `SELECT a.*, u.username AS submitter_name FROM activities a
      LEFT JOIN users u ON a.submitted_by = u.id WHERE a.id = ?`
@@ -29,7 +30,7 @@ export async function getContentPage(env: any, id: number, request: Request): Pr
   const summary = (a.ai_summary || a.description || '').slice(0, 160);
   const tags: string[] = a.tags ? a.tags.split(',').filter(Boolean) : [];
   const allTags = [...tags, ...((extra.custom_tags as string[]) || [])];
-  const url = 'https://rhinoloot.pages.dev/content/' + a.id;
+  const url = base + '/content/' + a.id;
 
   // ===== 结构化数据（AI 抓取核心）=====
   const factLines: string[] = [
@@ -69,7 +70,7 @@ export async function getContentPage(env: any, id: number, request: Request): Pr
     url,
     datePublished: a.collected_at,
     keywords: allTags.join(','),
-    publisher: { '@type': 'Organization', name: '洞犀 Rhinoloot', url: 'https://rhinoloot.pages.dev' }
+    publisher: { '@type': 'Organization', name: '洞犀 Rhinoloot', url: base }
   };
   if (a.source_url) jsonLd.sameAs = [a.source_url];
   if (a.main_cat === 'events') {
@@ -90,7 +91,7 @@ export async function getContentPage(env: any, id: number, request: Request): Pr
     ...factLines.map(l => '- ' + l), '',
     summary ? '摘要：' + summary : '',
     a.content_md ? '\n正文（Markdown）：\n' + a.content_md : '',
-    '机器可读 JSON 版本：https://rhinoloot.pages.dev/api/content/' + a.id
+    '机器可读 JSON 版本：' + base + '/api/content/' + a.id
   ].filter(x => x !== '').join('\n');
 
   const aiJson = JSON.stringify({
@@ -100,11 +101,16 @@ export async function getContentPage(env: any, id: number, request: Request): Pr
     content_md: a.content_md || null,
     benefit: { type: a.benefit_type, amount: a.benefit_amount, time_limited: !!a.is_time_limited, end_date: a.end_date },
     source_url: a.source_url, is_llm_api: !!a.is_llm_api,
-    api_json: 'https://rhinoloot.pages.dev/api/content/' + a.id
+    api_json: base + '/api/content/' + a.id
   });
 
   // ===== 人类可读版面 =====
-  const esc = (s: any) => String(s ?? '').replace(/[&<>"']/g, (c: string) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+  const esc = (s: any) => {
+    let h = String(s ?? '').replace(/[&<>"'\/]/g, (c: string) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '\\': '&#92;', '/': '&#x2F;' }[c] as string));
+    // Prevent </script> injection in JSON-LD and meta blocks
+    h = h.replace(/<\/script>/gi, '<\\/script>');
+    return h;
+  };
 
   const infoRows: string[] = [];
   if (a.main_cat === 'events') {
@@ -185,8 +191,9 @@ export async function getContentPage(env: any, id: number, request: Request): Pr
   };
   const mdHtml = mdToHtml(a.content_md || '');
 
+  const coverImage = a.cover_image ? (a.cover_image.startsWith('/') ? base + a.cover_image : a.cover_image) : null;
   const firstImg = String(a.content_md || '').match(/!\[[^\]]*\]\(((?:https?:\/\/|\/media\/)[^)\s]+)\)/);
-  const ogImg = firstImg ? (firstImg[1].startsWith('/') ? 'https://rhinoloot.pages.dev' + firstImg[1] : firstImg[1]) : null;
+  const ogImg = coverImage || (firstImg ? (firstImg[1].startsWith('/') ? base + firstImg[1] : firstImg[1]) : null);
   if (ogImg) jsonLd.image = [ogImg];
 
   return `<!DOCTYPE html>
@@ -214,8 +221,8 @@ ${ogImg ? `<meta property="og:image" content="${esc(ogImg)}">
 <meta name="ai-content-type" content="${a.main_cat === 'events' ? 'Event' : 'Article'}">
 <meta name="ai-summary" content="${esc(factLines.slice(0, 5).join('；').slice(0, 200))}">
 <meta name="ai-json" content="/api/content/${a.id}">
-<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>
-<script type="application/json" id="ai-facts">${aiJson.replace(/</g, '\\u003c')}</script>
+  <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c').replace(/\u003c\/script>/g, '\\u003c\\/script>')}</script>
+  <script type="application/json" id="ai-facts">${aiJson.replace(/</g, '\\u003c').replace(/\u003c\/script>/g, '\\u003c\\/script>')}</script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -273,6 +280,8 @@ ${ogImg ? `<meta property="og:image" content="${esc(ogImg)}">
   .body-md table.md-table tr:nth-child(even) td { background:rgba(255,255,255,.45); }
   .body-md table.md-table { overflow-x:auto; display:block; max-width:100%; }
 
+  .cover-img { width:100%; max-height:480px; object-fit:cover; border:1px solid var(--rule); margin-bottom:26px; display:block; }
+
   @media (max-width:640px){ h1.headline{font-size:29px} article{padding:24px 16px 70px} }
 </style>
 </head>
@@ -293,6 +302,7 @@ ${ogImg ? `<meta property="og:image" content="${esc(ogImg)}">
     <span>${new Date(a.collected_at).toLocaleDateString('zh-CN')}</span>
     ${a.source_url ? `<a href="${esc(a.source_url)}" target="_blank" rel="noopener">来源链接 ↗</a>` : ''}
   </div>
+  ${coverImage ? `<img class="cover-img" src="${esc(coverImage)}" alt="${esc(a.title)}" loading="lazy">` : ''}
 
   ${infoRows.length ? `<div class="factbox"><h3>Key Facts · 关键信息</h3><table class="fact-table">` +
     infoRows.map(r => `<tr><td class="k">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('') +
@@ -332,7 +342,7 @@ ${ogImg ? `<meta property="og:image" content="${esc(ogImg)}">
           const r = await fetch('/api/admin/delete', {
             method: 'POST',
             headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ activity_id: ${id} })
+            body: JSON.stringify({ activity_id: Number(id) })
           }).then(r => r.json());
           if (r.success) { alert(r.message); location.href = '/'; }
           else { alert(r.error || '删除失败'); }
