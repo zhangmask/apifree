@@ -110,11 +110,6 @@ export default {
         return await handleUploadImage(request, env);
       }
 
-      // URL 内容提取 POST /api/extract（无需登录，供 skill 调用）
-      if (path === '/api/extract' && method === 'POST') {
-        return await handleExtractUrl(request);
-      }
-
       // R2 图片读取
       if (path.startsWith('/media/') && method === 'GET') {
         return await handleMediaGet(path, request, env);
@@ -546,6 +541,7 @@ async function handleSubmitActivity(request: Request, env: Env): Promise<Respons
   const mainCat = String(body.main_cat || '');
   const subCat = String(body.sub_cat || '');
   const sourceUrl = String(body.source_url || '').trim();
+  const initialSourceUrl = String(body.initial_source_url || '').trim() || null;
   const description = String(body.description || '').trim();
   const benefitAmount = String(body.benefit_amount || '').trim();
   const benefitType = String(body.benefit_type || 'free_tier');
@@ -589,15 +585,15 @@ async function handleSubmitActivity(request: Request, env: Env): Promise<Respons
 
   await env.DB.prepare(`
     INSERT INTO activities (
-      source, source_url, platform, category, main_cat, sub_cat,
+      source, source_url, initial_source_url, platform, category, main_cat, sub_cat,
       title, description, benefit_type, benefit_amount,
       is_time_limited, start_date, end_date,
       confidence, ai_summary, status, submitted_by,
       content_md, cover_image, extra_data, is_llm_api, tags,
       collected_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).bind(
-    finalSource, sourceUrl, platform, mainCat + '/' + subCat, mainCat, subCat,
+    finalSource, sourceUrl, initialSourceUrl, platform, mainCat + '/' + subCat, mainCat, subCat,
     title, description, benefitType, benefitAmount,
     isTimeLimited, null, endDate,
     0.5, '', finalStatus, user.id,
@@ -939,15 +935,15 @@ async function handleAdminAdd(request: Request, env: Env): Promise<Response> {
   const aiSummary = aiSummaryInput || description.slice(0, 160);
   const result = await env.DB.prepare(`
     INSERT INTO activities (
-      source, source_url, platform, category, main_cat, sub_cat,
+      source, source_url, initial_source_url, platform, category, main_cat, sub_cat,
       title, description, benefit_type, benefit_amount,
       is_time_limited, start_date, end_date,
       confidence, ai_summary, status, submitted_by,
       content_md, cover_image, extra_data, is_llm_api, tags,
       collected_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, ?, ?, ?, ?, ?, ?)
   `).bind(
-    'official', sourceUrl, platform, mainCat + '/' + subCat, mainCat, subCat,
+    'official', sourceUrl, initialSourceUrl, platform, mainCat + '/' + subCat, mainCat, subCat,
     title, description, benefitType, benefitAmount,
     isTimeLimited, null, endDate,
     1.0, aiSummary, user.id,
@@ -1249,239 +1245,14 @@ async function handleContentJson(request: Request, env: Env, id: number): Promis
       end_date: a.end_date,
       submitter: a.submitter_name,
       cover_image: a.cover_image || null,
+      initial_source_url: a.initial_source_url || null,
       published_at: a.collected_at,
       human_url: base + '/content/' + a.id
     }
   });
 }
 
-/**
- * 提取 URL 页面内容 POST /api/extract
- * body: { url: string }
- * 返回: { title, description, cover_image, author, published_at, images[], content_html, platform }
- */
-async function handleExtractUrl(request: Request): Promise<Response> {
-  let body: any;
-  try { body = await request.json(); } catch { return json({ error: 'body 必须为 JSON' }, 400); }
-  const url = String(body.url || '').trim();
-  if (!url || !/^https?:\/\//i.test(url)) return json({ error: 'url 必填，须为 http/https 链接' }, 400);
-
-  // 限速：同一 IP 每秒最多 2 次（简单防止滥用）
-  const now = Date.now();
-  if ((request as any)._extractLastCall && now - (request as any)._extractLastCall < 500) {
-    // 允许，不严格限速（Workers 无 per-request state）
-  }
-
-  const fetchHeaders: Record<string, string> = {
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
-    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-    'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-  };
-
-  let html: string;
-  try {
-    const resp = await fetch(url, { headers: fetchHeaders, redirect: 'follow' });
-    if (!resp.ok) return json({ error: `无法访问该页面（HTTP ${resp.status}）` }, 400);
-    html = await resp.text();
-  } catch (e) {
-    return json({ error: '请求失败，请检查链接是否有效' }, 400);
-  }
-
-  // ===== 通用元数据提取（OpenGraph + Twitter） =====
-  const getMeta = (pattern: RegExp): string => {
-    const m = html.match(pattern);
-    return m ? m[1].trim() : '';
-  };
-
-  const title =
-    getMeta(/<title[^>]*>([^<]+)<\/title>/i) ||
-    getMeta(/property="og:title"[^>]*content="([^"]+)"/i) ||
-    getMeta(/name="twitter:title"[^>]*content="([^"]+)"/i) ||
-    '';
-
-  const description =
-    getMeta(/property="og:description"[^>]*content="([^"]+)"/i) ||
-    getMeta(/name="description"[^>]*content="([^"]+)"/i) ||
-    getMeta(/name="twitter:description"[^>]*content="([^"]+)"/i) ||
-    '';
-
-  const coverImage =
-    getMeta(/property="og:image"[^>]*content="([^"]+)"/i) ||
-    getMeta(/name="twitter:image"[^>]*content="([^"]+)"/i) ||
-    '';
-
-  const author =
-    getMeta(/property="article:author"[^>]*content="([^"]+)"/i) ||
-    getMeta(/name="author"[^>]*content="([^"]+)"/i) ||
-    getMeta(/property="og:nick_name"[^>]*content="([^"]+)"/i) || // 微信
-    getMeta(/name="twitter:creator"[^>]*content="([^"]+)"/i) ||
-    '';
-
-  const publishedAt =
-    getMeta(/property="article:published_time"[^>]*content="([^"]+)"/i) ||
-    getMeta(/name="publishdate"[^>]*content="([^"]+)"/i) ||
-    getMeta(/name="og:published_time"[^>]*content="([^"]+)"/i) ||
-    getMeta(/<meta[^>]*property="twitter:card"[^>]*/i) ? '' : ''; // placeholder
-
-  // 提取所有图片（排除 favicon、按钮图标等小图）
-  const imageUrls: string[] = [];
-  const imgRegex = /<img[^>]+src=["']([^"']+)["'][^>]*>/gi;
-  let imgMatch;
-  while ((imgMatch = imgRegex.exec(html)) !== null) {
-    const src = imgMatch[1];
-    if (src.startsWith('data:') || src.includes('icon') || src.includes('avatar') || src.length < 20) continue;
-    const fullUrl = src.startsWith('http') ? src : new URL(src, url).href;
-    if (!imageUrls.includes(fullUrl)) imageUrls.push(fullUrl);
-  }
-  // 取前 5 张
-  const images = imageUrls.slice(0, 5);
-  // 封面优先用 og:image，否则用正文第一张
-  const finalCover = coverImage || (images.length > 0 ? images[0] : null);
-
-  // ===== 平台检测 =====
-  const hostname = new URL(url).hostname.toLowerCase();
-  let platform = '网页';
-  let contentHtml = '';
-
-  if (hostname.includes('weixin.qq.com') || hostname.includes('mp.weixin.qq.com')) {
-    platform = '微信公众号';
-    // 微信文章正文：#js_content
-    const contentMatch = html.match(/id="js_content"[^>]*>([\s\S]*?)<\/div>\s*<script/i);
-    if (contentMatch) {
-      contentHtml = sanitizeWechatContent(contentMatch[1]);
-    }
-    // 微信作者
-    const authorMatch = html.match(/var nickname\s*=\s*"([^"]+)"/i) || html.match(/&amp;#x200b;([^<]+)/i);
-    if (authorMatch && !author) {
-      // skip, handled by meta
-    }
-  } else if (hostname.includes('xiaohongshu.com') || hostname.includes('xhslink.com')) {
-    platform = '小红书';
-    // 小红书正文在 meta 和特定 div 中
-    const noteContent = getMeta(/name="description"[^>]*content="([^"]+)"/i);
-    if (noteContent) contentHtml = `<p>${escHtml(noteContent)}</p>`;
-    // 尝试提取图片序列
-    const xhsImgRegex = /"picList":\[([^\]]+)\]/i;
-    const xhsMatch = html.match(xhsImgRegex);
-    if (xhsMatch) {
-      try {
-        const pics = JSON.parse('[' + xhsMatch[1] + ']');
-        const urls = pics.map((p: any) => typeof p === 'string' ? p : (p.url || p.pic_id || '')).filter(Boolean);
-        if (urls.length > 0) images.unshift(...urls.slice(0, 3));
-      } catch {}
-    }
-  } else if (hostname.includes('zhihu.com')) {
-    platform = '知乎';
-    const zhihuContent = html.match(/<div class="RichText[^"]*"[^>]*>([\s\S]*?)<\/div>\s*<div class="Author-info/);
-    if (zhihuContent) contentHtml = zhihuContent[1].trim();
-  } else {
-    platform = '网站';
-    // 尝试提取 article/main 正文
-    const mainContent = html.match(/<article[^>]*>([\s\S]*?)<\/article>/i)
-      || html.match(/<main[^>]*>([\s\S]*?)<\/main>/i)
-      || html.match(/class="article-content"[^>]*>([\s\S]*?)<\/div>\s*<\/article>/i)
-      || html.match(/id="articleContent"[^>]*>([\s\S]*?)<\/div>/i);
-    if (mainContent) {
-      contentHtml = mainContent[1].trim();
-    }
-    // 回退：去掉 script/style 后的 body 文本转简单段落
-    if (!contentHtml) {
-      contentHtml = stripToHtml(html);
-    }
-  }
-
-  // JSON-LD 提取（补充结构化数据）
-  let jsonLd: any = null;
-  try {
-    const ldMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/i);
-    if (ldMatch) jsonLd = JSON.parse(ldMatch[1]);
-  } catch {}
-
-  return json({
-    success: true,
-    data: {
-      url,
-      platform,
-      title: title || '（未提取到标题）',
-      description: description || null,
-      cover_image: finalCover,
-      author: author || null,
-      published_at: publishedAt || null,
-      images,
-      content_html: contentHtml || null,
-      json_ld: jsonLd,
-    }
-  });
-}
-
-// ===== 辅助：转义 HTML 特殊字符 =====
-function escHtml(s: string): string {
-  return String(s || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-// ===== 辅助：微信正文清洗 =====
-function sanitizeWechatContent(raw: string): string {
-  // 去掉 script/style
-  let s = raw.replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<style[\s\S]*?<\/style>/gi, '');
-  // 把 img 转为 Markdown 图片
-  s = s.replace(/<img[^>]+src=["']([^"']+)["'][^>]*>/gi, '![]($1)');
-  // 把 a 转为 Markdown 链接
-  s = s.replace(/<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, '[$2]($1)');
-  // 保留基本块级标签
-  s = s.replace(/<h1[^>]*>/gi, '# ').replace(/<\/h1>/gi, '\n');
-  s = s.replace(/<h2[^>]*>/gi, '## ').replace(/<\/h2>/gi, '\n');
-  s = s.replace(/<h3[^>]*>/gi, '### ').replace(/<\/h3>/gi, '\n');
-  s = s.replace(/<p[^>]*>/gi, '\n\n').replace(/<\/p>/gi, '');
-  s = s.replace(/<br\s*\/?>/gi, '\n');
-  s = s.replace(/<li[^>]*>/gi, '- ').replace(/<\/li>/gi, '\n');
-  s = s.replace(/<ul[^>]*>/gi, '').replace(/<\/ul>/gi, '');
-  s = s.replace(/<ol[^>]*>/gi, '').replace(/<\/ol>/gi, '');
-  s = s.replace(/<blockquote[^>]*>/gi, '> ').replace(/<\/blockquote>/gi, '\n');
-  s = s.replace(/<code[^>]*>/gi, '`').replace(/<\/code>/gi, '`');
-  s = s.replace(/<pre[^>]*>/gi, '```\n').replace(/<\/pre>/gi, '\n```\n');
-  s = s.replace(/<strong[^>]*>/gi, '**').replace(/<\/strong>/gi, '**');
-  s = s.replace(/<b[^>]*>/gi, '**').replace(/<\/b>/gi, '**');
-  s = s.replace(/<em[^>]*>/gi, '*').replace(/<\/em>/gi, '*');
-  s = s.replace(/<i[^>]*>/gi, '*').replace(/<\/i>/gi, '*');
-  s = s.replace(/<table[^>]*>/gi, '\n| ').replace(/<\/table>/gi, '\n');
-  s = s.replace(/<tr[^>]*>/gi, '').replace(/<\/tr>/gi, '\n');
-  s = s.replace(/<td[^>]*>/gi, ' | ').replace(/<\/td>/gi, '');
-  s = s.replace(/<th[^>]*>/gi, ' **| ').replace(/<\/th>/gi, ' **\n');
-  // 清理多余空白
-  s = s.replace(/\n{3,}/g, '\n\n').replace(/\s+/g, ' ').trim();
-  return s;
-}
-
-// ===== 辅助：通用 HTML → 简单 Markdown-ish =====
-function stripToHtml(html: string): string {
-  let s = html
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<style[\s\S]*?<\/style>/gi, '')
-    .replace(/<![^>]*>/g, '');
-  // 保留常用块级标签
-  s = s.replace(/<h[1-6][^>]*>/gi, '<h>').replace(/<\/h[1-6]>/gi, '</h>');
-  s = s.replace(/<p[^>]*>/gi, '<p>').replace(/<\/p>/gi, '</p>');
-  s = s.replace(/<br\s*\/?>/gi, '<br>');
-  s = s.replace(/<li[^>]*>/gi, '<li>').replace(/<\/li>/gi, '</li>');
-  s = s.replace(/<ul[^>]*>/gi, '<ul>').replace(/<\/ul>/gi, '</ul>');
-  s = s.replace(/<ol[^>]*>/gi, '<ol>').replace(/<\/ol>/gi, '</ol>');
-  s = s.replace(/<a[^>]*href="([^"]*)"[^>]*>/gi, '<a href="$1">').replace(/<\/a>/gi, '</a>');
-  s = s.replace(/<img[^>]+src="([^"]+)"[^>]*>/gi, '![]($1)');
-  // 剥掉其他标签，保留文字
-  s = s.replace(/<([^>]+)>/g, '');
-  // 转义
-  s = escHtml(s);
-  // 格式化
-  s = s.replace(/\n{3,}/g, '\n\n');
-  return s.trim();
-}
-
-
+// JSON 响应辅助（自动附加 CORS 安全头，origin 来自当前请求）
 function json(data: any, status = 200, request?: Request): Response {
   return new Response(JSON.stringify(data), {
     status,

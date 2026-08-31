@@ -332,6 +332,7 @@ export function getSubmitPage(): string {
         '<div class="field" style="flex:1"><label>平台 / 名称 <span class="req">*</span></label><input id="fPlatform" placeholder="如 OpenAI、MLH、Kaggle"></div>' +
         '<div class="field" style="flex:1"><label>官方来源链接 <span class="req">*</span> <span class="hint">所有信息必须有官方来源</span></label><input id="fUrl" type="url" placeholder="https://...（官网/官方公告页）"></div>' +
       '</div>' +
+      '<div class="field"><label>信息初始来源 <span class="hint">非必填，如小红书/知乎/36氪等线索链接，方便追溯信息来源</span></label><input id="fInitialSource" type="url" placeholder="https://...（可选，留空即可）"></div>' +
       '<div class="field"><label>标题 <span class="req">*</span></label><input id="fTitle" placeholder="一句话说清这条内容"></div>' +
       '<div class="field"><label>简介 <span class="req">*</span> <span class="hint">卡片只展示第一段，点进去看全文</span></label><textarea id="fDesc" style="min-height:70px" placeholder="100 字以内简介"></textarea></div>' +
       '<div class="row" style="display:flex;gap:12px">' +
@@ -741,6 +742,7 @@ export function getSubmitPage(): string {
       main_cat: selMain, sub_cat: selSub,
       platform, title,
       source_url: val('fUrl'),
+      initial_source_url: val('fInitialSource') || null,
       description: desc,
       benefit_type: selMain === 'api' ? (selSub === 'short' ? 'token' : 'credit') : 'free_tier',
       benefit_amount: val('fBenefit'),
