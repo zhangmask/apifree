@@ -86,6 +86,7 @@ export function getHomePage(): string {
     max-width: 1160px; margin: 0 auto;
     padding: 0 40px;
     display: grid; grid-template-columns: 200px 1fr; gap: 0;
+    align-content: start;
     min-height: calc(100vh - 180px);
   }
 
@@ -183,9 +184,10 @@ export function getHomePage(): string {
     border: 1px solid var(--rule-soft);
     border-left: none; border-right: none;
     margin-bottom: 6px;
-    opacity: 0; animation: fadeIn .3s ease forwards;
+    animation: rise .28s ease;
   }
-  @keyframes fadeIn { to { opacity: 1; } }
+  @keyframes rise { from { transform: translateY(6px); opacity: .65; } to { transform: none; opacity: 1; } }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
   .entry-main {
     display: grid; grid-template-columns: 44px 1fr auto auto;
     gap: 18px; padding: 15px 18px; align-items: start;
@@ -364,7 +366,8 @@ export function getHomePage(): string {
       padding: 14px 0 10px; display: flex; gap: 4px; flex-wrap: wrap; align-items: center;
     }
     .side-label, .side-note { display: none; }
-    .nav-item { font-size: 15px; padding: 6px 12px; border: 1px solid var(--rule); background: var(--surface); }
+    #navList { display: contents; }
+    .nav-item { width: auto; font-size: 15px; padding: 6px 12px; border: 1px solid var(--rule); background: var(--surface); }
     .nav-item.on { background: var(--ink); color: var(--paper); }
     .nav-item.on .idx { color: var(--paper); }
     .content { padding: 16px 0 60px; }
@@ -373,6 +376,23 @@ export function getHomePage(): string {
     .mast-info { display: none; }
     .entry-main { grid-template-columns: 28px 1fr; gap: 12px; padding: 13px 14px; }
     .benefit { grid-column: 2; text-align: left; padding-top: 4px; }
+  }
+
+  @media (max-width: 480px) {
+    .layout { padding: 0 14px; }
+    .mast-inner { padding: 10px 14px; gap: 8px; }
+    .mast-brand { font-size: 20px; }
+    .mast-brand .zh { display: none; }
+    .content { padding: 12px 0 50px; }
+    .subtab { font-size: 12px; padding: 8px 12px 7px; }
+    .section-head { padding: 14px 0 6px; }
+    .section-head h2 { font-size: 22px; }
+    .entry-main { grid-template-columns: 1fr; gap: 0; padding: 12px 12px; }
+    .entry-num { display: none; }
+    .entry h3 { font-size: 18px; }
+    .entry-summary { font-size: 12.5px; }
+    .benefit { grid-column: 1; text-align: left; padding-top: 2px; }
+    .empty { padding: 46px 12px; }
   }
 
   @media (prefers-reduced-motion: reduce) {
