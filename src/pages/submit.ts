@@ -321,10 +321,10 @@ export function getSubmitPage(): string {
     { label:'图片', action:() => insertMd('![图片](url)') },
     { label:'代码行', action:() => wrapMd(BT,BT) },
     'sep',
-    { label:'代码块', action:() => insertMd(BT+BT+BT+'\n\n'+BT+BT+BT) },
+    { label:'代码块', action:() => insertMd(BT+BT+BT+'\\n\\n'+BT+BT+BT) },
     { label:'引用', action:() => insertMd('> ') },
-    { label:'分割线', action:() => insertMd('\n---\n') },
-    { label:'表格', action:() => insertMd('\n| 列1 | 列2 |\n| --- | --- |\n| 内容 | 内容 |\n') },
+    { label:'分割线', action:() => insertMd('\\n---\\n') },
+    { label:'表格', action:() => insertMd('\\n| 列1 | 列2 |\\n| --- | --- |\\n| 内容 | 内容 |\\n') },
   ];
 
   let token = localStorage.getItem('apifree_token');
@@ -478,8 +478,8 @@ export function getSubmitPage(): string {
     // Markdown 编辑器（产品/资讯/案例/赛事均有）
     if (hasMd) {
       const mdPlaceholder = isEvents
-        ? '# 赛程介绍\n\n支持 Markdown：**加粗**、[链接](https://...)、![图片](https://...)\n\n## 报名方式\n\n...\n\n## 奖金设置\n\n...'
-        : '# 标题\n\n介绍、使用体验、对比…\n\n- 亮点一\n- 亮点二\n\n[官网](https://...)';
+        ? '# 赛程介绍\\n\\n支持 Markdown：**加粗**、[链接](https://...)、![图片](https://...)\\n\\n## 报名方式\\n\\n...\\n\\n## 奖金设置\\n\\n...'
+        : '# 标题\\n\\n介绍、使用体验、对比…\\n\\n- 亮点一\\n- 亮点二\\n\\n[官网](https://...)';
       html += '<div class="panel"><h2>正文 / Markdown <span class="hint" style="font-weight:400;font-size:11px;color:var(--ink-4);margin-left:6px">左侧编辑，右侧实时预览</span></h2>' +
         '<div class="editor-wrap">' +
           '<div class="editor-left">' +
@@ -598,10 +598,10 @@ export function getSubmitPage(): string {
         if (file.type.startsWith('image/')) {
           uploadPastedImage(file);
         } else if (file.type.startsWith('video/')) {
-          insertMd('[视频文件: ' + esc(file.name) + ']\n');
+          insertMd('[视频文件: ' + esc(file.name) + ']\\n');
           toast('视频文件已插入（请提供在线链接）');
         } else {
-          insertMd('[文件: ' + esc(file.name) + ']\n');
+          insertMd('[文件: ' + esc(file.name) + ']\\n');
         }
       }
     });
@@ -623,7 +623,7 @@ export function getSubmitPage(): string {
       // 插入 Markdown 图片语法
       const md = document.getElementById('fMd');
       if (md) {
-        const text = '\n![图片](' + r.url + ')\n';
+        const text = '\\n![图片](' + r.url + ')\\n';
         const s = md.selectionStart || md.value.length;
         md.value = md.value.slice(0, s) + text + md.value.slice(s);
         md.selectionStart = md.selectionEnd = s + text.length;
@@ -643,10 +643,10 @@ export function getSubmitPage(): string {
     if (!text) return;
     // 检测视频平台 URL
     const videoPatterns = [
-      { regex: /https?:\/\/www\.youtube\.com\/watch\?v=([^&\s]+)/, placeholder: '[YouTube 视频]($1)' },
-      { regex: /https?:\/\/v\.weibo\.com\/\d+\/([^#\s]+)/, placeholder: '[微博视频]($1)' },
-      { regex: /https?:\/\/(?:www\.)?bilibili\.com\/video\/([^#\s]+)/, placeholder: '[B站视频]($1)' },
-      { regex: /https?:\/\/(?:www\.)?xiaohongshu\.com\/discovery\/item\/([^#\s]+)/, placeholder: '[小红书笔记]($1)' },
+      { regex: /https?:\\/\\/www\\.youtube\\.com\\/watch\\?v=([^&\\s]+)/, placeholder: '[YouTube 视频]($1)' },
+      { regex: /https?:\\/\\/v\\.weibo\\.com\\/\\d+\\/([^#\\s]+)/, placeholder: '[微博视频]($1)' },
+      { regex: /https?:\\/\\/(?:www\\.)?bilibili\\.com\\/video\\/([^#\\s]+)/, placeholder: '[B站视频]($1)' },
+      { regex: /https?:\\/\\/(?:www\\.)?xiaohongshu\\.com\\/discovery\\/item\\/([^#\\s]+)/, placeholder: '[小红书笔记]($1)' },
     ];
     for (const vp of videoPatterns) {
       const m = text.match(vp.regex);
@@ -655,7 +655,7 @@ export function getSubmitPage(): string {
         const md = document.getElementById('fMd');
         if (md) {
           const s = md.selectionStart || md.value.length;
-          const text2 = '\n' + vp.placeholder.replace('$1', m[1]) + '\n';
+          const text2 = '\\n' + vp.placeholder.replace('$1', m[1]) + '\\n';
           md.value = md.value.slice(0, s) + text2 + md.value.slice(s);
           md.selectionStart = md.selectionEnd = s + text2.length;
           md.focus();
@@ -684,7 +684,7 @@ export function getSubmitPage(): string {
   }
   function mdToHtml(md) {
     if (!md) return '<p style="color:var(--ink-4);font-style:italic">开始输入 Markdown 后预览将在此处显示…</p>';
-    const lines = String(md).split('\n');
+    const lines = String(md).split('\\n');
     const out = [];
     let inCode = false, listType = null, para = [];
     const flushP = () => { if (para.length) { out.push('<p>' + inlineMd(para.join(' ')) + '</p>'); para = []; } };
