@@ -399,7 +399,7 @@ export function getAdminPage(): string {
     const card = document.querySelector('.card[data-id="'+id+'"]');
     const tEl = card && (card.querySelector('h3') || card.querySelector('.t'));
     const title = tEl ? tEl.textContent.trim() : '';
-    if (!confirm('确认删除《' + title + '》？\n删除后不可恢复，将通知投稿者。')) return;
+    if (!confirm('确认删除《' + title + '》？\\n删除后不可恢复，将通知投稿者。')) return;
     try {
       const r = await fetch('/api/admin/delete', {
         method:'POST', headers:authH(), body:JSON.stringify({ activity_id:id })
