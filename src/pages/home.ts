@@ -238,12 +238,10 @@ export function getHomePage(): string {
     font-style: normal; color: var(--ink-4); text-transform: uppercase; letter-spacing: .1em; margin-top: 2px;
   }
   .entry.locked .benefit { opacity: .55; }
-  .entry { position: relative; }
   .lock-tag {
-    position: absolute; right: 18px; top: 50%; transform: translateY(-50%);
     font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--amber);
-    border: 1px solid var(--amber); padding: 3px 10px; letter-spacing: .1em;
-    background: var(--surface); text-transform: uppercase;
+    border: 1px solid var(--amber); padding: 1px 7px; letter-spacing: .08em;
+    background: var(--surface); white-space: nowrap;
   }
 
   .empty { text-align: center; padding: 70px 20px; color: var(--ink-3); }
@@ -375,7 +373,6 @@ export function getHomePage(): string {
     .mast-info { display: none; }
     .entry-main { grid-template-columns: 28px 1fr; gap: 12px; padding: 13px 14px; }
     .benefit { grid-column: 2; text-align: left; padding-top: 4px; }
-    .lock-tag { right: 14px; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -887,6 +884,7 @@ export function getHomePage(): string {
             originHtml +
             tierBadge +
             (dlTxt ? '<span style="font-size:10px;color:var(--ink-4)">' + dlTxt + '</span>' : '') +
+            (locked ? '<span class="lock-tag">登录领取</span>' : '') +
           '</div>' +
           '<h3>' + escapeHtml(a.title) +
             (a.is_time_limited==1 ? '<span class="limited-mark">限时</span>' : '') +
@@ -898,7 +896,6 @@ export function getHomePage(): string {
         '</div>' +
         thumbHtml +
       '</div>' +
-      (locked ? '<span class="lock-tag">登录领取</span>' : '') +
     '</article>';
   }
   // 点击卡片 → 跳转文章详情页（知乎/CSDN 式），不再原地展开
