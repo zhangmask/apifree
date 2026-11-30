@@ -2,6 +2,8 @@
 // 一次发布，两个读者：人类可读版式 + AI 可抓取（JSON-LD / meta GEO / 机器可读 JSON）
 // AI 内容通过 <script type="application/ld+json"> 与 hidden 区块呈现，不占用人类视界
 
+import { getUserFromRequest } from '../auth';
+
 export async function getContentPage(env: any, id: number, request: Request): Promise<string> {
   const base = new URL(request.url).origin;
   const a = await env.DB.prepare(
@@ -12,6 +14,11 @@ export async function getContentPage(env: any, id: number, request: Request): Pr
     return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>内容不存在 · 洞犀</title></head>
 <body style="font-family:sans-serif;background:#F1ECE0;color:#2A2218;text-align:center;padding:80px 20px">
 <h1 style="font-weight:400">内容不存在或未发布</h1><a href="/" style="color:#C8553D">返回首页</a></body></html>`;
+  }
+  // 短期福利：未登录隐藏领取入口（与列表页口径一致）
+  if (a.sub_cat === 'short') {
+    const loggedIn = !!(await getUserFromRequest(request, env));
+    if (!loggedIn) a.source_url = null;
   }
 
   let extra: any = {};

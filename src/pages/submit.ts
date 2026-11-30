@@ -302,7 +302,7 @@ export function getSubmitPage(): string {
   const MAIN_MAP = {}; NAV.forEach(n => MAIN_MAP[n.key] = n);
   const TAG_POOLS = {
     events: ['有奖金','免费参赛','学生可参赛','团队参赛','线上举办','线下举办','国际赛事','国内赛事','提供算力','新手友好','就业机会'],
-    products: ['免费','开源','图像生成','视频生成','语音合成','多模态','Agent','RAG','微调','代码助手','浏览器插件','桌面应用','移动端','国产'],
+    products: ['免费','开源','图像生成','视频生成','语音合成','多模态','Agent','RAG','微调','代码助手','浏览器插件','桌面应用','移动端','国产','云服务','建站托管','数据库','开发者工具'],
     api: ['送 Token','免费额度','无需绑卡','新用户专享','学生认证','开源模型','国产模型','国际模型'],
     news: ['开源发布','技术突破','融资动态','政策监管','模型评测','行业分析','AI 安全'],
     cases: ['入门级','进阶','完整项目','提示词','工作流','本地部署','避坑指南','效率提升']
@@ -387,7 +387,7 @@ export function getSubmitPage(): string {
       renderStepIndicator(0) +
       '<div class="page-head"><h1>选择<em>大类</em></h1><p>我要投稿的内容属于哪个板块</p></div>' +
       '<div class="panel"><div class="cat-grid">' +
-        NAV.map(n => '<div class="cat-card" onclick="pickMain(\\''+n.key+'\\')"><span class="cn">'+n.label+'</span><span class="en">'+n.key.toUpperCase()+'</span></div>').join('') +
+        NAV.map(n => '<div class="cat-card" onclick="pickMain(&#39;'+n.key+'&#39;)"><span class="cn">'+n.label+'</span><span class="en">'+n.key.toUpperCase()+'</span></div>').join('') +
       '</div></div>';
   }
   function pickMain(k) { selMain = k; selSub = null; renderStep2(); }
@@ -399,7 +399,7 @@ export function getSubmitPage(): string {
       renderStepIndicator(1) +
       '<div class="page-head"><h1>'+n.label+' <em>· 子类</em></h1><p>选择具体分类</p></div>' +
       '<div class="panel"><div class="subtabs">' +
-        n.subs.map(s => '<button class="subtab" onclick="pickSub(\\''+s.v+'\\')">'+s.label+'</button>').join('') +
+        n.subs.map(s => '<button class="subtab" onclick="pickSub(&#39;'+s.v+'&#39;)">'+s.label+'</button>').join('') +
       '</div></div>' +
       '<div class="submit-bar"><button class="btn btn-ghost" onclick="renderStep1()">上一步</button></div>';
   }
@@ -422,7 +422,7 @@ export function getSubmitPage(): string {
     // ===== 封面图上传区（始终显示）=====
     html += '<div class="panel cover-section">' +
       '<h2>封面图 <span class="hint" style="font-weight:400;font-size:11px;color:var(--ink-4);margin-left:6px">（可选，影响列表卡片和社交分享预览）</span></h2>' +
-      '<div class="cover-drop" id="coverDrop" onclick="document.getElementById(\\'coverFileInput\\').click()">' +
+      '<div class="cover-drop" id="coverDrop" onclick="document.getElementById(&#39;coverFileInput&#39;).click()">' +
         '<div style="font-size:22px;margin-bottom:4px">🖼</div>' +
         '<div>点击或拖拽图片到此处上传</div>' +
         '<div style="font-size:11px;color:var(--ink-4);margin-top:4px">支持 PNG / JPG / WEBP，最大 1MB</div>' +

@@ -419,7 +419,7 @@ function validTax(mainCat: string, subCat: string): boolean {
 // 官方标签白名单（可检索），按五大板块分组，与前端标签池同步；自定义标签不进入 tags 字段（不可检索）
 const TAG_POOLS: Record<string, string[]> = {
   events: ['有奖金','免费参赛','学生可参赛','团队参赛','线上举办','线下举办','国际赛事','国内赛事','提供算力','新手友好','就业机会'],
-  products: ['免费','开源','图像生成','视频生成','语音合成','多模态','Agent','RAG','微调','代码助手','浏览器插件','桌面应用','移动端','国产'],
+  products: ['免费','开源','图像生成','视频生成','语音合成','多模态','Agent','RAG','微调','代码助手','浏览器插件','桌面应用','移动端','国产','云服务','建站托管','数据库','开发者工具'],
   api: ['送 Token','免费额度','无需绑卡','新用户专享','学生认证','开源模型','国产模型','国际模型'],
   news: ['开源发布','技术突破','融资动态','政策监管','模型评测','行业分析','AI 安全'],
   cases: ['入门级','进阶','完整项目','提示词','工作流','本地部署','避坑指南','效率提升']
@@ -498,20 +498,12 @@ async function handleGetActivities(request: Request, env: Env): Promise<Response
 
   const { results } = await env.DB.prepare(query).bind(...params).all();
 
-  // 短期活动权限：未登录用户只返回锁定标记
+  // 短期福利：未登录只隐藏领取入口（source_url），标题与额度照常展示
   const user = await getUserFromRequest(request, env);
   const loggedIn = !!user;
   const data = results.map((a: any) => {
     if (a.sub_cat === 'short' && !loggedIn) {
-      return {
-        ...a,
-        title: '登录后查看短期活动',
-        ai_summary: null,
-        source_url: null,
-        description: null,
-        benefit_amount: null,
-        locked: true
-      };
+      return { ...a, source_url: null, locked: true };
     }
     return { ...a, locked: false };
   });
@@ -1233,6 +1225,8 @@ async function handleContentJson(request: Request, env: Env, id: number): Promis
   if (!a || a.status !== 'approved') return json({ error: '内容不存在或未发布' }, 404);
   let extra = {};
   try { extra = JSON.parse(a.extra_data || '{}'); } catch {}
+  const loggedIn = !!(await getUserFromRequest(request, env));
+  const gated = a.sub_cat === 'short' && !loggedIn;
   return json({
     success: true,
     data: {
@@ -1247,11 +1241,19 @@ async function handleContentJson(request: Request, env: Env, id: number): Promis
       extra,
       is_llm_api: !!a.is_llm_api,
       benefit: { type: a.benefit_type, amount: a.benefit_amount, time_limited: !!a.is_time_limited },
-      source_url: a.source_url,
+      source_tier: a.source_tier || null,
+      channel_type: a.channel_type || null,
+      value_level: a.value_level || null,
+      quota_amount: a.quota_amount || null,
+      need_card: a.need_card === null ? null : !!a.need_card,
+      deadline: a.deadline || null,
+      valid_until: a.valid_until || null,
+      tier_code: a.tier_code || null,
+      source_url: gated ? null : a.source_url,
       end_date: a.end_date,
       submitter: a.submitter_name,
       cover_image: a.cover_image || null,
-      initial_source_url: a.initial_source_url || null,
+      initial_source_url: gated ? null : (a.initial_source_url || null),
       published_at: a.collected_at,
       human_url: base + '/content/' + a.id
     }
