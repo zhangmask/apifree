@@ -244,7 +244,7 @@ ${ogImg ? `<meta property="og:image" content="${esc(ogImg)}">
   }
   body { font-family:'IBM Plex Sans',sans-serif; background:var(--paper); color:var(--ink); line-height:1.65; -webkit-font-smoothing:antialiased; }
   header { background:var(--surface); border-bottom:2px solid var(--ink); padding:14px 40px; display:flex; justify-content:space-between; align-items:center; }
-  .title { font-family:'Instrument Serif',serif; font-size:24px; }
+  .title { font-family:'Instrument Serif','Noto Serif SC','Songti SC',SimSun,serif; font-size:24px; }
   .title em { font-style:italic; color:var(--accent); }
   .back { font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--ink-3); text-decoration:none; }
   .back:hover { color:var(--accent); }
@@ -252,7 +252,7 @@ ${ogImg ? `<meta property="og:image" content="${esc(ogImg)}">
   article { max-width:760px; margin:0 auto; padding:36px 24px 90px; }
   .crumb { font-family:'IBM Plex Mono',monospace; font-size:10px; letter-spacing:.15em; color:var(--ink-4); text-transform:uppercase; margin-bottom:12px; }
   .crumb b { color:var(--accent); font-weight:500; }
-  h1.headline { font-family:'Instrument Serif',serif; font-size:38px; font-weight:400; line-height:1.25; margin-bottom:10px; }
+  h1.headline { font-family:'Instrument Serif','Noto Serif SC','Songti SC',SimSun,serif; font-size:38px; font-weight:400; line-height:1.35; margin-bottom:12px; }
   .deck { font-size:15px; color:var(--ink-2); border-left:3px solid var(--accent); padding-left:14px; margin-bottom:18px; }
   .byline { font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--ink-3); border-top:1px solid var(--rule); border-bottom:1px solid var(--rule); padding:9px 0; margin-bottom:26px; display:flex; flex-wrap:wrap; gap:14px; }
   .byline a { color:var(--accent); text-decoration:none; }
@@ -269,7 +269,7 @@ ${ogImg ? `<meta property="og:image" content="${esc(ogImg)}">
   .tag.official { border-color:rgba(92,122,74,.4); color:var(--moss); }
 
   .body-md { font-size:15px; }
-  .body-md h1,.body-md h2,.body-md h3 { font-family:'Instrument Serif',serif; font-weight:400; margin:1.4em 0 .5em; line-height:1.3; }
+  .body-md h1,.body-md h2,.body-md h3 { font-family:'Instrument Serif','Noto Serif SC','Songti SC',SimSun,serif; font-weight:400; margin:1.4em 0 .5em; line-height:1.45; }
   .body-md h1 { font-size:27px; } .body-md h2 { font-size:22px; } .body-md h3 { font-size:18px; }
   .body-md p { margin:.8em 0; }
   .body-md a { color:var(--accent); }

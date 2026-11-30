@@ -217,8 +217,9 @@ export function getHomePage(): string {
   .origin.official { color: var(--moss); border-color: rgba(92,122,74,.3); background: rgba(92,122,74,.08); }
   .origin.ugc { color: var(--accent); border-color: rgba(200,85,61,.25); }
   .entry h3 {
-    font-family: 'Instrument Serif', serif; font-size: 20px; font-weight: 400;
-    line-height: 1.3; color: var(--ink); margin-bottom: 3px; letter-spacing: -.005em;
+    font-family: 'Instrument Serif', 'Noto Serif SC', 'Songti SC', SimSun, serif;
+    font-size: 20px; font-weight: 400;
+    line-height: 1.5; color: var(--ink); margin: 0 0 8px; letter-spacing: -.005em;
   }
   .limited-mark {
     font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--amber);
@@ -468,6 +469,7 @@ export function getHomePage(): string {
   let currentSub = 'hackathon';
   let allMainRows = [];   // 当前主类下的全部条目（客户端按子类过滤）
   let tagFilter = '';     // API 板块福利筛选：''|送 Token|免费额度|无需绑卡|限时
+  const TAG_LABEL_MAP = { '送 Token': '🎁 送 Token', '免费额度': '🆓 免费额度', '无需绑卡': '🚫 无需绑卡', '限时': '⏳ 短期活动' };
   let keyPoolTab = 'pool';
 
   // ===== 登录态 =====
@@ -839,7 +841,10 @@ export function getHomePage(): string {
     });
     const subLabel = SUB_LABEL[currentSub] || '';
     if (rows.length === 0) {
-      document.getElementById('list').innerHTML = '<div class="empty"><h3>暂无条目</h3><p>「' + subLabel + '」还没有收录，点右上角「投稿」分享第一条吧</p></div>';
+      const emptyHtml = tagFilter
+        ? '<div class="empty"><h3>没有符合条件的条目</h3><p>当前筛选「' + escapeHtml(TAG_LABEL_MAP[tagFilter] || tagFilter) + '」，点上方「✕ 清除」回到全部</p></div>'
+        : '<div class="empty"><h3>暂无条目</h3><p>「' + subLabel + '」还没有收录，点右上角「投稿」分享第一条吧</p></div>';
+      document.getElementById('list').innerHTML = emptyHtml;
       document.getElementById('secMeta').textContent = '0 条';
       return;
     }
