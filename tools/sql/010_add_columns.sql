@@ -1,0 +1,11 @@
+ALTER TABLE activities ADD COLUMN source_tier TEXT;
+ALTER TABLE activities ADD COLUMN channel_type TEXT;
+ALTER TABLE activities ADD COLUMN value_level TEXT;
+ALTER TABLE activities ADD COLUMN deadline TEXT;
+ALTER TABLE activities ADD COLUMN quota_amount TEXT;
+ALTER TABLE activities ADD COLUMN need_card INTEGER;
+ALTER TABLE activities ADD COLUMN valid_until TEXT;
+ALTER TABLE activities ADD COLUMN tier_code TEXT;
+ALTER TABLE activities ADD COLUMN quality_grade TEXT;
+ALTER TABLE activities ADD COLUMN verified_at TEXT;
+ALTER TABLE activities ADD COLUMN import_batch TEXT;

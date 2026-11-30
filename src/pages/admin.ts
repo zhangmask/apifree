@@ -270,15 +270,15 @@ export function getAdminPage(): string {
   function switchTab(tab) {
     const cnt = pendingCount > 0 ? '<span class="cnt">'+pendingCount+'</span>' : '';
     const adminTab = myLevel === 2
-      ? '<button class="tab '+(tab==='admins'?'active':'')+'" onclick="switchTab(\\'admins\\')">管理员</button>'
+      ? '<button class="tab '+(tab==='admins'?'active':'')+'" onclick="switchTab(&#39;admins&#39;)">管理员</button>'
       : '';
     document.getElementById('content').innerHTML =
       '<div class="tabs">' +
-        '<button class="tab '+(tab==='pending'?'active':'')+'" onclick="switchTab(\\'pending\\')">待审核 '+cnt+'</button>' +
-        '<button class="tab '+(tab==='content'?'active':'')+'" onclick="switchTab(\\'content\\')">内容管理</button>' +
-        '<button class="tab '+(tab==='add'?'active':'')+'" onclick="switchTab(\\'add\\')">发布内容</button>' +
+        '<button class="tab '+(tab==='pending'?'active':'')+'" onclick="switchTab(&#39;pending&#39;)">待审核 '+cnt+'</button>' +
+        '<button class="tab '+(tab==='content'?'active':'')+'" onclick="switchTab(&#39;content&#39;)">内容管理</button>' +
+        '<button class="tab '+(tab==='add'?'active':'')+'" onclick="switchTab(&#39;add&#39;)">发布内容</button>' +
         adminTab +
-        '<button class="tab '+(tab==='logs'?'active':'')+'" onclick="switchTab(\\'logs\\')">操作日志</button>' +
+        '<button class="tab '+(tab==='logs'?'active':'')+'" onclick="switchTab(&#39;logs&#39;)">操作日志</button>' +
       '</div>' +
       '<div id="tabBody"></div>';
     if (tab === 'pending') loadPending();
@@ -329,15 +329,15 @@ export function getAdminPage(): string {
           '<div class="actions">' +
             '<select class="cat-select" onchange="pickMain('+a.id+',this.value)">' + mainOpts(m) + '</select>' +
             '<select class="cat-select" id="subSel'+a.id+'" onchange="pickSub('+a.id+',this.value)">' + subOpts(m, s) + '</select>' +
-            '<button class="review-btn approve" onclick="doReview('+a.id+',\\'approve\\')">录用</button>' +
+            '<button class="review-btn approve" onclick="doReview('+a.id+',&#39;approve&#39;)">录用</button>' +
             '<button class="review-btn reject" onclick="showReject('+a.id+')">驳回</button>' +
-            '<button class="review-btn reject" style="border-color:var(--accent);color:var(--accent)" onclick="doDelete('+a.id+',\\''+escapeHtml(a.title).replace(/'/g,"\\\\'")+'\\',\\'pending\\')">删除</button>' +
+            '<button class="review-btn reject" style="border-color:var(--accent);color:var(--accent)" onclick="doDelete('+a.id+',&#39;pending&#39;)">删除</button>' +
           '</div>' +
           '<div class="reject-box" id="rejBox'+a.id+'">' +
             '<textarea id="rejReason'+a.id+'" placeholder="驳回原因（必填，将站内通知投稿者）" style="width:100%;min-height:52px;font-family:IBM Plex Sans,sans-serif;font-size:12px;padding:7px 9px;border:1px solid var(--accent);background:var(--surface-2);color:var(--ink);outline:none;resize:vertical"></textarea>' +
             '<div style="display:flex;gap:8px;margin-top:8px">' +
               '<button class="review-btn reject" style="border-color:var(--accent);color:var(--accent)" onclick="doReject('+a.id+')">确认驳回并通知</button>' +
-              '<button class="review-btn" onclick="document.getElementById(\\'rejBox'+a.id+'\\').style.display=\\'none\\'">取消</button>' +
+              '<button class="review-btn" onclick="document.getElementById(&#39;rejBox'+a.id+'&#39;).style.display=&#39;none&#39;">取消</button>' +
             '</div>' +
           '</div>' +
         '</div>';
@@ -395,15 +395,17 @@ export function getAdminPage(): string {
   }
 
   // ===== 删除内容（待审核/已发布均可） =====
-  async function doDelete(id, title, fromTab) {
-    if (!confirm('确认删除《' + title + '》？\\n删除后不可恢复，将通知投稿者。')) return;
+  async function doDelete(id, fromTab) {
+    const card = document.querySelector('.card[data-id="'+id+'"]');
+    const tEl = card && (card.querySelector('h3') || card.querySelector('.t'));
+    const title = tEl ? tEl.textContent.trim() : '';
+    if (!confirm('确认删除《' + title + '》？\n删除后不可恢复，将通知投稿者。')) return;
     try {
       const r = await fetch('/api/admin/delete', {
         method:'POST', headers:authH(), body:JSON.stringify({ activity_id:id })
       }).then(r=>r.json());
       if (r.success) {
         toast(r.message);
-        const card = document.querySelector('.card[data-id="'+id+'"]');
         if (card) card.style.opacity = '.3';
         setTimeout(() => { if (fromTab==='content') loadContentMgmt(); else loadPending(); }, 600);
       } else { toast(r.error||'删除失败'); }
@@ -443,7 +445,7 @@ export function getAdminPage(): string {
           '</div>' +
           '<div class="actions">' +
             '<a class="review-btn" href="/content/'+a.id+'" target="_blank">查看 ↗</a>' +
-            '<button class="review-btn reject" style="border-color:var(--accent);color:var(--accent)" onclick="doDelete('+a.id+',\\''+escapeHtml(a.title).replace(/'/g,"\\\\'")+'\\',\\'content\\')">删除</button>' +
+            '<button class="review-btn reject" style="border-color:var(--accent);color:var(--accent)" onclick="doDelete('+a.id+',&#39;content&#39;)">删除</button>' +
           '</div>' +
         '</div>';
       }).join('');
@@ -455,7 +457,7 @@ export function getAdminPage(): string {
   // ===== 发布内容（结构化表单，与投稿页同构；管理员发布即上线，带官方标识）=====
   const TAG_POOLS = {
     events: ['有奖金','免费参赛','学生可参赛','团队参赛','线上举办','线下举办','国际赛事','国内赛事','提供算力','新手友好','就业机会'],
-    products: ['免费','开源','图像生成','视频生成','语音合成','多模态','Agent','RAG','微调','代码助手','浏览器插件','桌面应用','移动端','国产'],
+    products: ['免费','开源','图像生成','视频生成','语音合成','多模态','Agent','RAG','微调','代码助手','浏览器插件','桌面应用','移动端','国产','云服务','建站托管','数据库','开发者工具'],
     api: ['送 Token','免费额度','无需绑卡','新用户专享','学生认证','开源模型','国产模型','国际模型'],
     news: ['开源发布','技术突破','融资动态','政策监管','模型评测','行业分析','AI 安全'],
     cases: ['入门级','进阶','完整项目','提示词','工作流','本地部署','避坑指南','效率提升']
@@ -522,7 +524,7 @@ export function getAdminPage(): string {
           '<div class="field"><label>比赛开始</label><input id="adEventStart" type="datetime-local"></div>' +
           '<div class="field"><label>比赛结束</label><input id="adEventEnd" type="datetime-local"></div>' +
         '</div>' +
-        '<button class="add-period" onclick="adPeriods.push({name:\\'\\',start:\\'\\',end:\\'\\'});buildAddExtra()">+ 添加自定义时间段（线下赛 / 半决赛 / 决赛等）</button>' +
+        '<button class="add-period" onclick="adPeriods.push({name:&#39;&#39;,start:&#39;&#39;,end:&#39;&#39;});buildAddExtra()">+ 添加自定义时间段（线下赛 / 半决赛 / 决赛等）</button>' +
         '<div id="adPeriodList">' + adPeriodRows() + '</div>' +
         '<div class="sec-title">赛事详情 / Details</div>' +
         '<div class="row">' +
@@ -733,7 +735,7 @@ export function getAdminPage(): string {
           '<p>《'+escapeHtml(title)+'》已作为官方内容发布</p>' +
           '<p style="margin-top:16px;display:flex;gap:8px;justify-content:center">' +
             '<a class="review-btn approve" href="/content/'+r.id+'" target="_blank">查看文章 ↗</a>' +
-            '<button class="review-btn" onclick="switchTab(\\'content\\')">内容管理</button>' +
+            '<button class="review-btn" onclick="switchTab(&#39;content&#39;)">内容管理</button>' +
             '<button class="review-btn" onclick="renderAddForm()">继续发布</button>' +
           '</p></div>';
       } else { err.textContent = r.error||'发布失败'; }

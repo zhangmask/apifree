@@ -153,6 +153,15 @@ export function getHomePage(): string {
     color: var(--ink-4); margin-left: 5px; vertical-align: super;
     padding-left: 2px;
   }
+  .tagchips { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 0 2px; }
+  .chip {
+    font-family: 'IBM Plex Sans', sans-serif; font-size: 11.5px; font-weight: 500;
+    padding: 4px 12px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--rule); background: var(--surface); color: var(--ink-2);
+    transition: all .12s;
+  }
+  .chip:hover { color: var(--ink); border-color: var(--ink-4); }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 
   .section-head {
     display: flex; align-items: baseline; justify-content: space-between;
@@ -178,10 +187,13 @@ export function getHomePage(): string {
   }
   @keyframes fadeIn { to { opacity: 1; } }
   .entry-main {
-    display: grid; grid-template-columns: 44px 1fr auto;
+    display: grid; grid-template-columns: 44px 1fr auto auto;
     gap: 18px; padding: 15px 18px; align-items: start;
     cursor: pointer; transition: background .12s;
   }
+  .entry-thumb { width: 132px; height: 84px; overflow: hidden; border-radius: 4px;
+    border: 1px solid var(--rule); background: var(--surface-2); }
+  .entry-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .entry-main:hover { background: var(--surface-2); }
   .entry.locked .entry-main { cursor: default; }
   .entry-num {
@@ -224,7 +236,7 @@ export function getHomePage(): string {
     display: block; font-family: 'IBM Plex Mono', monospace; font-size: 9px;
     font-style: normal; color: var(--ink-4); text-transform: uppercase; letter-spacing: .1em; margin-top: 2px;
   }
-  .entry.locked .entry-body, .entry.locked .benefit { filter: blur(3px); opacity: .3; pointer-events: none; user-select: none; }
+  .entry.locked .benefit { opacity: .55; }
   .entry { position: relative; }
   .lock-tag {
     position: absolute; right: 18px; top: 50%; transform: translateY(-50%);
@@ -432,8 +444,8 @@ export function getHomePage(): string {
       {v:'other', label:'其他'}
     ]},
     { key:'products', idx:'Ⅱ', label:'产品推荐', subs:[
-      {v:'hot', label:'热门工具'},
-      {v:'featured', label:'精品推荐'}
+      {v:'featured', label:'精品推荐'},
+      {v:'hot', label:'热门工具'}
     ]},
     { key:'api', idx:'Ⅲ', label:'API 福利', subs:[
       {v:'long', label:'长期福利'},
@@ -455,6 +467,7 @@ export function getHomePage(): string {
   let currentMain = 'events';
   let currentSub = 'hackathon';
   let allMainRows = [];   // 当前主类下的全部条目（客户端按子类过滤）
+  let tagFilter = '';     // API 板块福利筛选：''|送 Token|免费额度|无需绑卡|限时
   let keyPoolTab = 'pool';
 
   // ===== 登录态 =====
@@ -727,7 +740,7 @@ export function getHomePage(): string {
   // ===== 导航渲染 =====
   function renderNav() {
     document.getElementById('navList').innerHTML = NAV.map(n =>
-      '<button class="nav-item' + (currentMain===n.key?' on':'') + '" onclick="switchMain(\\'' + n.key + '\\')">' +
+      '<button class="nav-item' + (currentMain===n.key?' on':'') + '" onclick="switchMain(&#39;' + n.key + '&#39;)">' +
         '<span class="idx">' + n.idx + '</span>' + n.label + '<span class="cnt" id="navcnt-' + n.key + '"></span>' +
       '</button>'
     ).join('');
@@ -735,11 +748,29 @@ export function getHomePage(): string {
   function renderSubtabs() {
     const n = MAIN_MAP[currentMain];
     document.getElementById('subtabs').innerHTML = n.subs.map(s =>
-      '<button class="subtab' + (currentSub===s.v?' on':'') + '" onclick="switchSub(\\'' + s.v + '\\')">' +
+      '<button class="subtab' + (currentSub===s.v?' on':'') + '" onclick="switchSub(&#39;' + s.v + '&#39;)">' +
         s.label + '<span class="num" id="subcnt-' + s.v + '"></span>' +
       '</button>'
     ).join('');
+    // API 板块：福利筛选 chips（token / 免费额度 / 无需绑卡 / 短期限时）
+    if (currentMain === 'api' && currentSub !== 'exchange') {
+      const chips = [
+        { k:'送 Token', label:'🎁 送 Token' },
+        { k:'免费额度', label:'🆓 免费额度' },
+        { k:'无需绑卡', label:'🚫 无需绑卡' },
+        { k:'限时', label:'⏳ 短期活动' },
+      ];
+      document.getElementById('subtabs').innerHTML +=
+        '<div class="tagchips">' + chips.map(c =>
+          '<button class="chip' + (tagFilter===c.k?' on':'') + '" onclick="setTagFilter(&#39;' + c.k + '&#39;)">' + c.label + '</button>'
+        ).join('') + (tagFilter ? '<button class="chip" onclick="setTagFilter(&#39;&#39;)">✕ 清除</button>' : '') + '</div>';
+    }
     document.getElementById('secTitle').innerHTML = n.label.replace(/^(活动)(概览)$/, '$1 <em>$2</em>') || n.label;
+  }
+  function setTagFilter(k) {
+    tagFilter = (tagFilter === k) ? '' : k;
+    renderSubtabs();
+    renderEntries();
   }
   function switchMain(key) {
     currentMain = key;
@@ -748,6 +779,7 @@ export function getHomePage(): string {
   }
   function switchSub(v) {
     currentSub = v;
+    tagFilter = '';
     renderSubtabs();
     if (v === 'exchange') renderExchange();
     else renderEntries();
@@ -758,9 +790,15 @@ export function getHomePage(): string {
     if (currentSub === 'exchange') { renderExchange(); return; }
     document.getElementById('list').innerHTML = '<div class="loading">载入中</div>';
     try {
-      const params = new URLSearchParams({ main_cat: currentMain, limit: '100' });
-      const r = await fetch(API + '/api/activities?' + params, { headers: authHeaders() }).then(r=>r.json());
-      allMainRows = r.success ? r.data : [];
+      // 分页拉全：单次 limit 上限 100，超过 100 条的板块此前会被静默截断
+      allMainRows = [];
+      for (let page = 0; page < 10; page++) {
+        const params = new URLSearchParams({ main_cat: currentMain, limit: '100', offset: String(page * 100) });
+        const r = await fetch(API + '/api/activities?' + params, { headers: authHeaders() }).then(r=>r.json());
+        const batch = r.success ? r.data : [];
+        allMainRows = allMainRows.concat(batch);
+        if (batch.length < 100) break;
+      }
       updateCounts();
       renderEntries();
     } catch(e) {
@@ -774,12 +812,31 @@ export function getHomePage(): string {
       const el = document.getElementById('subcnt-' + s.v);
       if (!el) return;
       // 只统计当前用户可见的条目（非 locked 的）
-      const visible = allMainRows.filter(a => a.sub_cat === s.v && !a.locked).length;
+      const visible = allMainRows.filter(a => a.sub_cat === s.v && a.tier_code !== 'X').length;
       el.textContent = visible || '';
     });
   }
   function renderEntries() {
-    const rows = allMainRows.filter(a => a.sub_cat === currentSub);
+    let rows = allMainRows.filter(a => a.sub_cat === currentSub && a.tier_code !== 'X');
+    // API 福利筛选 chips
+    if (currentMain === 'api' && tagFilter) {
+      rows = rows.filter(a => tagFilter === '限时'
+        ? a.is_time_limited == 1
+        : (a.tags || '').includes(tagFilter));
+    }
+    // 赛事/短期福利：按报名截止(deadline)升序，最近到期在前；已过期的 tier_code=X 已在上一步过滤
+    // 资讯/产品/长期福利：按收录时间降序
+    const timed = currentMain === 'events' || (currentMain === 'api' && currentSub === 'short');
+    const dlOf = a => a.deadline || a.end_date || a.start_date || '';
+    rows.sort((x, y) => {
+      if (timed) {
+        const dl = dlOf(x), dr = dlOf(y);
+        if (dl && dr && dl !== dr) return dl < dr ? -1 : 1;
+        if (dl && !dr) return -1;
+        if (!dl && dr) return 1;
+      }
+      return (y.collected_at || '').localeCompare(x.collected_at || '');
+    });
     const subLabel = SUB_LABEL[currentSub] || '';
     if (rows.length === 0) {
       document.getElementById('list').innerHTML = '<div class="empty"><h3>暂无条目</h3><p>「' + subLabel + '」还没有收录，点右上角「投稿」分享第一条吧</p></div>';
@@ -803,6 +860,18 @@ export function getHomePage(): string {
     let firstPara = rawIntro.split('\\n').map(s=>s.trim()).filter(Boolean)[0] || '';
     if (firstPara.length > 90) firstPara = firstPara.slice(0, 90) + '…';
 
+    // 官网封面截图（/media/ 同域相对路径或外链），加载失败整块隐藏降级为无图样式
+    const cover = a.cover_image || '';
+    const thumbHtml = cover
+      ? '<div class="entry-thumb"><img src="' + escapeHtml(cover) + '" loading="lazy" alt="" onerror="this.parentElement.style.display=&#39;none&#39;"></div>'
+      : '';
+
+    const tierBadge = (a.source_tier && a.source_tier !== '—')
+      ? '<span style="font-size:10px;border:1px solid var(--rule);border-radius:3px;padding:1px 5px;color:var(--ink-3)">' +
+        escapeHtml(a.source_tier) + (a.value_level ? '·' + escapeHtml(a.value_level) : '') + '</span>'
+      : '';
+    const dlTxt = a.deadline ? '截止 ' + String(a.deadline).slice(5, 10) : '';
+
     return '<article class="entry' + (locked?' locked':'') + '" data-id="' + a.id + '" style="animation-delay:' + delay + 's">' +
       '<div class="entry-main" onclick="openContent(' + a.id + ', ' + locked + ')">' +
         '<div class="entry-num">№' + num + '</div>' +
@@ -811,6 +880,8 @@ export function getHomePage(): string {
             '<span class="cat">' + subLabel + '</span>' +
             '<span class="platform">' + escapeHtml(a.platform) + '</span>' +
             originHtml +
+            tierBadge +
+            (dlTxt ? '<span style="font-size:10px;color:var(--ink-4)">' + dlTxt + '</span>' : '') +
           '</div>' +
           '<h3>' + escapeHtml(a.title) +
             (a.is_time_limited==1 ? '<span class="limited-mark">限时</span>' : '') +
@@ -820,13 +891,14 @@ export function getHomePage(): string {
         '<div class="benefit">' + escapeHtml(a.benefit_amount || '免费') +
           '<small>' + (a.benefit_type||'free').toUpperCase() + '</small>' +
         '</div>' +
+        thumbHtml +
       '</div>' +
-      (locked ? '<span class="lock-tag">登录</span>' : '') +
+      (locked ? '<span class="lock-tag">登录领取</span>' : '') +
     '</article>';
   }
   // 点击卡片 → 跳转文章详情页（知乎/CSDN 式），不再原地展开
   function openContent(id, locked) {
-    if (locked) { toast('登录后查看短期活动'); openAuth(); return; }
+    if (locked) { toast('登录后可查看领取入口'); openAuth(); return; }
     location.href = '/content/' + id;
   }
   async function loadStats() {
@@ -848,9 +920,9 @@ export function getHomePage(): string {
         '<button class="modal-btn" style="padding:7px 16px;width:auto" onclick="openKeySubmit()">+ 分享我的 Key</button>' +
       '</div>' +
       '<div class="kp-tabs">' +
-        '<button class="kp-tab ' + (keyPoolTab==='pool'?'active':'') + '" onclick="switchKeyTab(\\'pool\\')">互享池</button>' +
-        '<button class="kp-tab ' + (keyPoolTab==='claims'?'active':'') + '" onclick="switchKeyTab(\\'claims\\')">我的领取</button>' +
-        '<button class="kp-tab ' + (keyPoolTab==='shares'?'active':'') + '" onclick="switchKeyTab(\\'shares\\')">我的分享</button>' +
+        '<button class="kp-tab ' + (keyPoolTab==='pool'?'active':'') + '" onclick="switchKeyTab(&#39;pool&#39;)">互享池</button>' +
+        '<button class="kp-tab ' + (keyPoolTab==='claims'?'active':'') + '" onclick="switchKeyTab(&#39;claims&#39;)">我的领取</button>' +
+        '<button class="kp-tab ' + (keyPoolTab==='shares'?'active':'') + '" onclick="switchKeyTab(&#39;shares&#39;)">我的分享</button>' +
       '</div>' +
       '<div id="keyPoolList"><div class="loading">载入中</div></div>';
     document.getElementById('secMeta').textContent = '最长存留 7 天 · 每 Key 最多 5 人领取';
@@ -1078,7 +1150,26 @@ export function getHomePage(): string {
 
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 
-  checkLogin().then(() => render());
+  async function boot() {
+    await checkLogin();
+    // 首次进入：默认板块没内容时，自动落到第一个有内容的板块，避免首屏「暂无条目」
+    try {
+      const probe = await fetch(API + '/api/activities?main_cat=' + currentMain + '&limit=1').then(r=>r.json());
+      if (!(probe.success && probe.data && probe.data.length)) {
+        for (const m of ['api','products','news','cases']) {
+          const r = await fetch(API + '/api/activities?main_cat=' + m + '&limit=1').then(r=>r.json());
+          if (r.success && r.data && r.data.length) {
+            currentMain = m;
+            const sub = r.data[0].sub_cat;
+            currentSub = MAIN_MAP[m].subs.some(s => s.v === sub) ? sub : MAIN_MAP[m].subs[0].v;
+            break;
+          }
+        }
+      }
+    } catch(e) {}
+    render();
+  }
+  boot();
 </script>
 </body>
 </html>`;
