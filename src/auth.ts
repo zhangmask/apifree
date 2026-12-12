@@ -2,21 +2,9 @@
 // 邮箱密码注册/登录，JWT token
 // 密码用 PBKDF2 哈希（Cloudflare Workers 原生支持 Web Crypto API）
 
-// JWT 签名密钥 —— 部署时必须用 wrangler secret put JWT_SECRET 设置
-// 若未设置，应用将无法启动（此处抛错而非使用弱回退密钥）
-let _jwtSecret: string | null = null;
-function getJwtSecret(env?: any): string {
-  if (env?.JWT_SECRET) {
-    _jwtSecret = env.JWT_SECRET;
-  } else if (_jwtSecret) {
-    return _jwtSecret;
-  } else {
-    // 开发环境用环境变量，生产环境必须配置 secret
-    const secret = Deno?.env?.get('JWT_SECRET') ?? process?.env?.JWT_SECRET;
-    if (secret) return _jwtSecret = secret;
-    throw new Error('JWT_SECRET 未配置，请在 wrangler.toml 的 [vars] 或通过 wrangler secret 设置 JWT_SECRET');
-  }
-  return _jwtSecret;
+function getJwtSecret(env: Pick<Env, 'JWT_SECRET'>): string {
+  if (!env.JWT_SECRET) throw new Error('JWT_SECRET 未配置');
+  return env.JWT_SECRET;
 }
 
 export interface AuthUser {
@@ -88,7 +76,7 @@ function bytesToB64Url(bytes: Uint8Array): string {
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-export async function signToken(user: AuthUser, env?: any): Promise<string> {
+export async function signToken(user: AuthUser, env: Pick<Env, 'JWT_SECRET'>): Promise<string> {
   const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const payload = base64UrlEncode(JSON.stringify({
     id: user.id,
@@ -110,7 +98,7 @@ export async function signToken(user: AuthUser, env?: any): Promise<string> {
   return data + '.' + sigB64;
 }
 
-export async function verifyToken(token: string, env?: any): Promise<AuthUser | null> {
+export async function verifyToken(token: string, env: Pick<Env, 'JWT_SECRET'>): Promise<AuthUser | null> {
   try {
     const parts = token.split('.');
     if (parts.length !== 3) return null;
@@ -153,6 +141,7 @@ export async function getUserFromRequest(request: Request, env: Env): Promise<Au
 export interface Env {
   DB: D1Database;
   ENVIRONMENT: string;
+  JWT_SECRET?: string;
 }
 
 // ===== CORS =====

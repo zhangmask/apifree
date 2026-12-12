@@ -2,24 +2,22 @@
 // 三级权限：超管(admin_level=2) 管理员(1) 用户(0)
 // 超管可任免管理员；管理员与超管均可审核投稿、直接发布内容
 
+import { TAG_POOLS } from '../tag_pools';
+import { categoryLabel, kinds, subcategories } from '../catalog';
+import { themeTokens } from './theme';
+
 export function getAdminPage(): string {
+  const mains = kinds.map(kind => [kind, categoryLabel(kind, 'zh')]);
+  const tax = Object.fromEntries(kinds.map(kind => [kind, subcategories(kind).map(([sub, label]) => [sub, label[0]])]));
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>洞犀 Rhinoloot · 管理后台</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=IBM+Plex+Sans:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   *,*::before,*::after { margin:0; padding:0; box-sizing:border-box; }
-  :root {
-    --paper:#F1ECE0; --surface:#FAF6EC; --surface-2:#FFFFFF;
-    --rule:#D9CFBC; --rule-soft:#E4DCC9;
-    --ink:#2A2218; --ink-2:#5C4F3F; --ink-3:#8A7B66; --ink-4:#B3A48C;
-    --accent:#C8553D; --moss:#5C7A4A; --amber:#A6731B;
-  }
+  ${themeTokens}
   body {
     font-family:'IBM Plex Sans',sans-serif;
     background:var(--paper); color:var(--ink);
@@ -178,6 +176,13 @@ export function getAdminPage(): string {
   .log-action.demote { color:var(--amber); background:rgba(166,115,27,.1); }
   .log-title { color:var(--ink); font-weight:500; }
   .log-meta { color:var(--ink-3); font-family:'IBM Plex Mono',monospace; font-size:11px; margin-top:3px; }
+  body,button,input,select,textarea,.title,.auth-box h2 { font-family:var(--font); }
+  header { border-bottom:1px solid var(--rule); padding-inline:var(--gutter); }
+  .title { font-weight:760; }
+  .title em { font-style:normal; }
+  .card,.auth-box,.add-form { border-radius:var(--radius-panel); }
+  input,select,textarea,.review-btn { border-radius:var(--radius-control); }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 </style>
 </head>
 <body>
@@ -205,14 +210,8 @@ export function getAdminPage(): string {
   let pendingCount = 0;
 
   // 类目体系（与后端 TAXONOMY 一致）
-  const MAINS = [['events','活动概览'],['products','产品推荐'],['api','API 福利'],['news','AI 资讯'],['cases','AI 实践案例']];
-  const TAX = {
-    events: [['hackathon','黑客松'],['contest','创赛'],['algorithm','算法赛事'],['aigc','AIGC 赛事'],['other','其他']],
-    products: [['hot','热门工具'],['featured','精品推荐']],
-    api: [['long','长期福利'],['short','短期活动']],
-    news: [['release','模型发布'],['industry','行业动态']],
-    cases: [['practice','实战案例'],['tutorial','教程指南']]
-  };
+  const MAINS = ${JSON.stringify(mains)};
+  const TAX = ${JSON.stringify(tax)};
   function subOpts(main, sel) {
     return (TAX[main]||[]).map(c => '<option value="'+c[0]+'"'+(c[0]===sel?' selected':'')+'>'+c[1]+'</option>').join('');
   }
@@ -315,6 +314,7 @@ export function getAdminPage(): string {
           '<div class="card-top">' +
             '<span class="badge">№'+String(i+1).padStart(3,'0')+'</span>' +
             '<span class="badge">'+escapeHtml(a.platform||'—')+'</span>' +
+            (a.collect_group ? '<span class="badge">组 '+escapeHtml(a.collect_group)+'</span>' : '') +
             (a.submitter_name ? '<span class="badge user">投稿 @'+escapeHtml(a.submitter_name)+'</span>' : '') +
           '</div>' +
           '<h3>'+escapeHtml(a.title)+'</h3>' +
@@ -455,13 +455,7 @@ export function getAdminPage(): string {
   }
 
   // ===== 发布内容（结构化表单，与投稿页同构；管理员发布即上线，带官方标识）=====
-  const TAG_POOLS = {
-    events: ['有奖金','免费参赛','学生可参赛','团队参赛','线上举办','线下举办','国际赛事','国内赛事','提供算力','新手友好','就业机会'],
-    products: ['免费','开源','图像生成','视频生成','语音合成','多模态','Agent','RAG','微调','代码助手','浏览器插件','桌面应用','移动端','国产','云服务','建站托管','数据库','开发者工具'],
-    api: ['送 Token','免费额度','无需绑卡','新用户专享','学生认证','开源模型','国产模型','国际模型'],
-    news: ['开源发布','技术突破','融资动态','政策监管','模型评测','行业分析','AI 安全'],
-    cases: ['入门级','进阶','完整项目','提示词','工作流','本地部署','避坑指南','效率提升']
-  };
+  const TAG_POOLS = ${JSON.stringify(TAG_POOLS)};
   let adTags = [];
   let adPeriods = [];
   let adMainV = 'events', adSubV = 'hackathon';
@@ -487,6 +481,11 @@ export function getAdminPage(): string {
           '<div class="field"><label>截止日期</label><input id="adEnd" type="date"></div>' +
         '</div>' +
         '<div id="adExtra"></div>' +
+        '<div class="sec-title">参与与使用</div>' +
+        '<div class="field"><label for="adRegions">已核实的适用地区</label><input id="adRegions" placeholder="GLOBAL（全球）或 CN, US 等地区代码"></div>' +
+        '<div class="field"><label for="adClaimSteps">领取或报名步骤（每行一步）</label><textarea id="adClaimSteps" rows="3"></textarea></div>' +
+        '<div class="field"><label for="adUsage">怎么用</label><textarea id="adUsage" rows="2"></textarea></div>' +
+        '<div class="field"><label for="adSponsor">赞助方（仅合作内容填写）</label><input id="adSponsor" maxlength="120"></div>' +
         '<div class="sec-title">正文 / Markdown</div>' +
         '<div class="md-tools">' +
           '<button type="button" class="mini-btn" onclick="adPickImage()">插入图片（自动压缩至 1MB 内）</button>' +
@@ -497,6 +496,7 @@ export function getAdminPage(): string {
         '<div class="field"><textarea id="adMd" class="md" oninput="adMdInput(this)" placeholder="# 标题\\n\\n正文支持 Markdown：**加粗**、[链接](https://...)、![图片](https://...)"></textarea></div>' +
         '<div class="sec-title">官方标签 / Tags（按当前板块显示，可检索）</div>' +
         '<div class="chip-box" id="adTagBox">' + adTagChips() + '</div>' +
+        (adMainV === 'events' ? '<div style="font-size:11px;color:var(--ink-4);margin-top:6px">「大额算力补贴」仅限 ≥ $20（约 ¥144）的算力额度，需在描述/额度里写明。</div>' : '') +
         '<div class="sec-title">官方推荐语 / Summary</div>' +
         '<div class="field"><textarea id="adSummary" style="min-height:52px" placeholder="官方推荐理由（可选），显示在详情页"></textarea></div>' +
         '<div class="auth-err" id="adErr"></div>' +
@@ -725,6 +725,10 @@ export function getAdminPage(): string {
       body.extra_data = { benefit_note: adVal('adBenefitNote') };
       if (!body.extra_data.benefit_note) { err.textContent = '请填写福利说明'; return; }
     }
+    Object.assign(body.extra_data, {
+      eligible_regions: adVal('adRegions'), claim_steps: adVal('adClaimSteps'),
+      usage_note: adVal('adUsage'), sponsor: adVal('adSponsor')
+    });
     try {
       const r = await fetch('/api/admin/add', { method:'POST', headers:authH(), body:JSON.stringify(body) }).then(r=>r.json());
       if (r.success) {

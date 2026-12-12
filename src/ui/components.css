@@ -1,0 +1,277 @@
+@layer theme, base, site, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/preflight.css' layer(base);
+@import 'tailwindcss/utilities.css' layer(utilities) source(none);
+@source './';
+
+@font-face {
+  font-family: Inter;
+  src: url('/assets/InterVariable.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  /* shadcn 那套组件（Card / 手风琴 / Tab / 弹出层 / 搜索框）原来走实心 --surface，
+     和全站玻璃不是一种材质：详情页的手风琴、弹层、徽章都是一块死色。
+     把这几个表面 token 换成玻璃着色，它们才和档案卡片读起来是同一种东西。 */
+  --background: rgba(255,255,255,.07);
+  --foreground: var(--ink);
+  --card: rgba(255,255,255,.07);
+  --card-foreground: var(--ink);
+  --popover: rgba(255,255,255,.08);
+  --popover-foreground: var(--ink);
+  --primary: var(--accent-bg);
+  --primary-foreground: #fff;
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--accent-strong);
+  --muted-bg: var(--surface-2);
+  --muted-foreground: var(--ink-3);
+  --control-accent: var(--surface-2);
+  --accent-foreground: var(--ink);
+  --destructive: var(--danger);
+  --border: var(--rule);
+  --border-strong: rgba(150,180,255,.34);
+  --input: var(--rule);
+  --ring: var(--accent);
+  --success: oklch(70% 0.18 155);
+  --warning: oklch(78% 0.18 75);
+  --neon: oklch(80% 0.22 145);
+  --spotlight: var(--panel-blue);
+  --glass-bg: rgb(255 255 255 / 0.06);
+  --glass-border: rgb(255 255 255 / 0.11);
+  --glass-strong-bg: rgb(255 255 255 / 0.12);
+  --glass-thin-bg: rgb(255 255 255 / 0.05);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted-bg);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--control-accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-neon: var(--neon);
+  --color-spotlight: var(--spotlight);
+  --color-glass-bg: var(--glass-bg);
+  --color-glass-border: var(--glass-border);
+  --color-glass-strong-bg: var(--glass-strong-bg);
+  --color-glass-thin-bg: var(--glass-thin-bg);
+  --font-sans: var(--font);
+  --font-mono: var(--site-mono);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --animate-shimmer: shimmer 2.5s linear infinite;
+  @keyframes shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+  }
+}
+
+@utility scrollbar-hide {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+
+@layer site {
+  .catalog-tabs, .catalog-categories { min-width: 0; }
+  .catalog-controls { display: grid; gap: var(--space-3); }
+  .catalog-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
+  .catalog-categories [role='tablist'] { max-width: 100%; }
+  .catalog-tabs [role='tab'][aria-selected='true'] { color: var(--accent-strong); }
+  .catalog-keyword { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); max-width: 37rem; }
+  .catalog-keyword button { height: 44px; }
+  .catalog-active { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .catalog-active > button { max-width: 100%; height: auto; min-height: 32px; white-space: normal; overflow-wrap: anywhere; }
+  .filter-inner { display: grid; gap: var(--space-3); }
+  .filter-body { overflow-y: auto; overscroll-behavior: contain; margin-inline: -4px; padding: 4px; }
+  .filter-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: var(--space-3); }
+  .filter-wide { grid-column: 1 / -1; }
+  .filter-field, .filter-dates { display: grid; min-width: 0; gap: var(--space-2); }
+  .filter-field { font-size: 13px; }
+  .filter-field > span { color: var(--ink-2); }
+  .filter-shortcuts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .filter-actions { display: flex; justify-content: space-between; gap: var(--space-2); border-top: 1px solid var(--rule-soft); padding-top: var(--space-3); }
+  .filter-dates .filter-calendar { width: 100%; }
+
+  /* ===== 档案卡片：玻璃质感（模糊 + 提饱和 + 顶部高光 + 底部内反光）===== */
+  .listing-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; padding:0; list-style:none; }
+  .listing-card { position:relative; display:flex; flex-direction:column; gap:10px; height:100%; padding:20px; overflow-wrap:anywhere;
+    border:0; border-radius:var(--radius-card); background:var(--glass);
+    -webkit-backdrop-filter:var(--glass-blur); backdrop-filter:var(--glass-blur); box-shadow:var(--glass-sh);
+    transition:transform var(--t-base) var(--ease-out),box-shadow var(--t-base) var(--ease-out); }
+  .listing-card:hover { transform:translateY(-4px); box-shadow:var(--glass-sh-h); }
+  .listing-card:active { transform:translateY(-1px) scale(.99); }
+  /* 焦点不再额外画一圈 outline（那会在卡片外 3px 再套一个框），改成把已有的那条描边环点亮 */
+  .listing-card:has(.listing-go:focus-visible)::after { background:var(--accent); }
+  /* 指针跟随的柔光：只照亮指针周围，不动卡片本身。范围收在卡片内侧，不碰边框那一圈 */
+  .listing-card::before { content:''; position:absolute; inset:1px; border-radius:inherit; corner-shape:inherit; pointer-events:none; opacity:0;
+    background:radial-gradient(460px circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.16),transparent 58%);
+    transition:opacity var(--t-base) var(--ease-out); }
+  .listing-card:hover::before { opacity:1; }
+  /* 唯一的边缘线：一条 1px 的渐变描边环，左上亮、右下暗。
+     用 padding:1px + mask-composite 把渐变限制在边框那一圈，不画第二条线。
+     corner-shape 必须显式 inherit：卡片自己是 squircle，伪元素默认拿 round，
+     同半径的超椭圆在转角处比圆更鼓，环就会陷进卡片里 6px —— 每个角上就出现两条同心弧。 */
+  .listing-card::after { content:''; position:absolute; inset:0; padding:1px; border-radius:inherit; corner-shape:inherit; pointer-events:none;
+    background:var(--glass-ring);
+    -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); -webkit-mask-composite:xor;
+    mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); mask-composite:exclude; }
+  .listing-top { display:flex; align-items:center; gap:10px; }
+  .listing-tile { width:36px; height:36px; border-radius:12px; display:grid; place-items:center; flex:none; color:#fff;
+    transition:transform var(--t-base) var(--ease-out),box-shadow var(--t-base) var(--ease-out); }
+  .listing-card:hover .listing-tile { transform:scale(1.06); }
+  .listing-cat { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ink-3); font-size:12px; }
+  .listing-title { font-size:17px; font-weight:670; line-height:1.36; letter-spacing:-.02em; transition:color var(--t-fast) var(--ease-out); }
+  .listing-card:hover .listing-title { color:var(--accent); }
+  .listing-provider, .listing-summary { color:var(--ink-3); font-size:13px; }
+  .listing-summary { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
+  .listing-value { display:inline-flex; align-items:baseline; width:max-content; max-width:100%; padding:7px 12px; border-radius:var(--radius-media);
+    background:rgba(108,140,255,.13); border:1px solid rgba(108,140,255,.3); }
+  .listing-value b { color:var(--accent-strong); font-size:18px; font-weight:700; line-height:1.2; font-variant-numeric:tabular-nums; letter-spacing:-.02em; }
+  /* 封面槽位：按图片自己的比例完整显示，不裁。原先固定 132px + object-fit:cover，
+     一张 16:10 的网页截图会被砍掉上下两条，标题和首屏全没了。
+     没抓到图时仍然由 fallback 面板占 132px，卡片高度不会因为有没有封面而忽高忽低。 */
+  .listing-media { position:relative; min-height:132px; border-radius:var(--radius-media); overflow:hidden; flex:none;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.3),inset 0 -22px 30px -20px rgba(0,0,0,.6); }
+  .listing-media-fallback { position:absolute; inset:0; display:grid; place-items:center; padding:10px; text-align:center;
+    background:
+      repeating-linear-gradient(115deg,rgba(255,255,255,.045) 0 1px,transparent 1px 11px),
+      radial-gradient(120% 90% at 50% 0%,rgba(255,255,255,.1),transparent 62%),
+      linear-gradient(180deg,rgba(6,13,34,.66),rgba(6,13,34,.88)); }
+  .listing-media-fallback b { font-size:13px; font-weight:700; letter-spacing:.14em; color:rgba(255,255,255,.62); }
+  .listing-cover { position:relative; z-index:1; display:block; width:100%; height:132px; object-fit:cover; }
+  .listing-cover[hidden] { display:none; }
+  /* 有真封面时把斜纹占位收起来：解析出来的分享图多是宽幅，占位层会从图下面露出来 */
+
+  /* 封面统一 132px 高、按比例裁切：原站给的分享图尺寸五花八门（1.91:1、16:9、甚至正方），
+     跟着原图高度走会让卡片忽高忽低，一张方图还能把卡片撑到半屏。占位层留在下面，
+     图没画出来时自然露出来，不需要 JS 参与布局。 */
+  .listing-tags { display:flex; flex-wrap:wrap; gap:6px; margin:0; padding:0; list-style:none; }
+  .listing-tags li { padding:3px 8px; border-radius:6px; background:var(--chip); border:1px solid var(--chip-line); color:var(--ink-3); font-size:11px; line-height:1.5; }
+  .listing-foot { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:auto; padding-top:12px; border-top:1px solid var(--rule-soft); }
+  .listing-dl { display:inline-flex; align-items:center; gap:8px; min-width:0; color:var(--ink-3); font-size:12px; }
+  .listing-dl em { flex:none; padding:2px 7px; border-radius:999px; background:var(--chip); border:1px solid var(--chip-line); font-style:normal; font-size:11px; font-weight:600; color:var(--ink-2); }
+  .listing-dl em.urgent { color:#fff; background:var(--danger-bg); border-color:transparent; }
+  /* 卡片里的 chip 也走同一层玻璃：奖金 / 标签 / 倒计时原本是三种底色，现在只有一种材质。
+     奖金 chip 是卡片里最该被看到的信息，所以着色换成强调色，材质不变。 */
+  .listing-value, .listing-tags li, .listing-dl em {
+    position:relative; border:0; background:var(--glass);
+    -webkit-backdrop-filter:var(--glass-blur); backdrop-filter:var(--glass-blur); box-shadow:var(--glass-sh-s); }
+  .listing-value::after, .listing-tags li::after, .listing-dl em::after {
+    content:''; position:absolute; inset:0; padding:1px; border-radius:inherit; corner-shape:inherit; pointer-events:none;
+    background:var(--glass-ring);
+    -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); -webkit-mask-composite:xor;
+    mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); mask-composite:exclude; }
+  .listing-value { background:linear-gradient(180deg, rgba(120,150,255,.28), rgba(108,140,255,.13)); }
+  .listing-value::after { background:linear-gradient(135deg, rgba(190,210,255,.72) 0%, rgba(140,170,255,.3) 40%, rgba(140,170,255,.2) 62%, rgba(160,190,255,.42) 100%); }
+  .listing-dl em.urgent { color:#FFD9D9; background:rgba(239,68,68,.22); }
+  .listing-dl em.urgent::after { background:linear-gradient(135deg, rgba(255,196,196,.7) 0%, rgba(248,113,113,.32) 40%, rgba(248,113,113,.2) 62%, rgba(248,113,113,.44) 100%); }
+  .listing-go { flex:none; display:inline-flex; align-items:center; gap:4px; color:var(--accent-strong); font-size:13px; font-weight:650; }
+  .listing-go svg { transition:transform var(--t-fast) var(--ease-out); }
+  .listing-card:hover .listing-go svg { transform:translate(3px,-3px); }
+
+  .detail-breadcrumb { margin-bottom: var(--space-4); }
+  .detail-breadcrumb ol { list-style: none; padding: 0; }
+  .detail-hero { overflow-wrap: anywhere; }
+  .detail-hero-static { display: grid; gap: var(--space-3); padding: var(--space-5); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius-panel); }
+  .detail-hero h1 { font-size: clamp(26px, 4vw, 50px); line-height: 1.13; }
+  .detail-summary { color: var(--ink-3); font-size: 15px; }
+  .detail-hero .metric { display: block; margin-bottom: var(--space-3); color: var(--accent-strong); font-size: clamp(24px, 3vw, 40px); line-height: 1.2; }
+  .detail-key-facts .facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 0 var(--space-4); }
+  .detail-ctas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+  .detail-rules { margin-top: var(--space-5); }
+  .detail-rules h2 { margin-bottom: var(--space-3); font-size: 20px; }
+  .claim-panel { display: grid; gap: var(--space-4); align-content: start; padding: var(--space-4); overflow-y: auto; }
+  .claim-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+  .claim-panel h2 { font-size: 22px; }
+  .claim-panel ol { padding-inline-start: var(--space-5); list-style: decimal; }
+  .claim-panel li + li { margin-top: var(--space-2); }
+  .claim-panel > a { justify-self: start; }
+
+  .code-static { overflow: hidden; border: 1px solid var(--rule); border-radius: var(--radius-panel); background: var(--surface); }
+  .code-static figcaption { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--rule); }
+  .code-static pre { margin: 0; padding: var(--space-4); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+  [data-widget='code'] + script + [data-widget='code'] { margin-top: var(--space-4); }
+
+  @media (max-width: 900px) {
+    .listing-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 600px) {
+    .listing-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+    /* 间距收到 16px，内层圆角必须跟着变 32 − 16 = 16px，否则不再同心 */
+    .listing-card { padding:16px; }
+    .listing-media, .listing-value, .listing-tile { border-radius:16px; }
+    .listing-foot { align-items: end; }
+  }
+}
+
+/* ===== 详情页：服务端渲染的骨架必须和水合后的 React 版本逐像素对得上 =====
+   之前两边是两套设计：SSR 是 22px 实心面板 + 8px 直角按钮 + 条件被摊平进主卡，
+   React 是 16px 玻璃卡 + 胶囊按钮 + 条件收进手风琴。用户点进帖子先看到「方框」，
+   再跳成「圆框」，就是这次闪烁。这段必须放在 @layer 之外 —— 分层规则里它会输给
+   Tailwind 的 utilities（.bg-primary / .rounded-full），材质和圆角就又对不上了。 */
+.detail-breadcrumb { margin-bottom: var(--space-4); }
+.detail-breadcrumb ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 14px; }
+.detail-breadcrumb li { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.detail-breadcrumb a, .detail-breadcrumb [aria-current] {
+  display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: 999px;
+  color: var(--ink-3); font-weight: 500; text-decoration: none; }
+.detail-breadcrumb [aria-current] { color: var(--ink); }
+.detail-breadcrumb a:hover { background: var(--glass-soft); color: var(--ink); }
+.detail-breadcrumb [aria-hidden] { display: inline-flex; align-items: center; color: var(--ink-3); opacity: .5; }
+.detail-breadcrumb [aria-hidden] svg { width: 14px; height: 14px; }
+
+/* 主卡：和 React 的 <Card className="detail-hero">（rounded-2xl + border + bg-background + py-6/px-6 + gap-6）同参数 */
+.detail-hero-static {
+  display: grid; gap: var(--space-5); padding: var(--space-5);
+  border: 1px solid var(--border); border-radius: 16px;
+  background: var(--background); color: var(--card-foreground); }
+.detail-hero-head { display: grid; gap: 6px; align-content: start; }
+
+/* CTA：React 的 Button 是 h-10 / px-5 / text-sm / rounded-full，SSR 的 .btn 原来只有 8px 圆角 */
+.detail-ctas .btn { min-height: 40px; padding: 0 20px; border-radius: 999px; font-size: 14px; gap: 8px; }
+/* React 侧的按钮不带 .btn，材质要单独接上，否则水合前后材质会跳 */
+.detail-btn { position: relative; border: 0; background: var(--glass); color: var(--ink); font-weight: 650;
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-sh-s); }
+.detail-btn::after {
+  content: ''; position: absolute; inset: 0; padding: 1px; border-radius: inherit; corner-shape: inherit; pointer-events: none;
+  background: var(--glass-ring);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; }
+.detail-btn-primary { color: #fff; background: var(--glass-accent); box-shadow: var(--glass-accent-sh); }
+.detail-btn-primary::after { background: linear-gradient(135deg, rgba(255,255,255,.62) 0%, rgba(255,255,255,.2) 40%, rgba(255,255,255,.14) 62%, rgba(255,255,255,.34) 100%); }
+
+/* 手风琴的静态替身：React 那边是 28px 圆角的 bg-card 行 + 54px 触发条 + px-5/pb-5 内容区 */
+.acc-static { overflow: hidden; border-radius: 28px; background: var(--card); color: var(--card-foreground); }
+.acc-static + .acc-static { margin-top: 12px; }
+.acc-static-head { display: flex; align-items: center; gap: 16px; min-height: 54px; padding: 0 20px; }
+.acc-static-icon { display: grid; place-items: center; width: 28px; height: 28px; flex: none; color: var(--muted-foreground); }
+.acc-static-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 500; color: var(--foreground); }
+.acc-static-chevron { display: grid; place-items: center; width: 24px; height: 24px; flex: none; color: var(--muted-foreground); transform: rotate(180deg); }
+.acc-static-body { padding: 0 20px 20px; font-size: 14px; line-height: 24px; color: var(--muted-foreground); }
+/* React 的 CardDescription 是 text-sm / leading-relaxed，SSR 原来是 15px，换行位置会跳 */
+.detail-hero .detail-summary { font-size: 14px; line-height: 1.625; }
+
+/* 未登录时的门禁面板：同一层玻璃，不引入第二种材质 */
+.gate-panel { display: grid; gap: var(--space-3); justify-items: start; padding: var(--space-5);
+  border: 1px solid var(--glass-line); border-radius: var(--radius-panel);
+  background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-sh-s); }
+.gate-panel p { color: var(--ink-3); font-size: 14px; }

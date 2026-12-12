@@ -20,14 +20,70 @@ WRANGLER = os.path.join(ROOT, 'node_modules', '.bin', 'wrangler.cmd')
 SUBS = {
     'events': {'hackathon', 'contest', 'algorithm', 'aigc', 'other'},
     'api': {'long', 'short'},
-    'news': {'industry', 'release'},
     'products': {'featured', 'hot'},
-    'cases': {'tutorial'},
 }
 SOURCES = {'x', 'xiaohongshu', 'community', 'official', 'ugc'}
 BENEFITS = {'free_tier', 'credit', 'token', 'discount', 'prize', 'knowledge'}
 TIERS = {'T1', 'T2', 'T3', 'T4', '—', '-'}
 CHANNELS = {'模型厂商官方', '大厂平台官方', '第三方平台', '第三方工具', '第三方服务商'}
+
+# 平台/来源 -> 采集分组（config/event_sources.json 的 group_key）
+# 只保留四类赛事与线索源；Codeforces/AtCoder/洛谷/蓝桥杯/NOI 等无现金奖赛事一律不建组。
+GROUP_HINTS = [
+    ('tapnow', 'tapnow_arena'),
+    ('可灵', 'kling_ai'),
+    ('kling', 'kling_ai'),
+    ('即梦', 'jimeng_ai'),
+    ('jimeng', 'jimeng_ai'),
+    ('鲸锐', 'jingrui_ai'),
+    ('jingrui', 'jingrui_ai'),
+    ('优酷', 'jingrui_ai'),
+    ('网易云音乐', 'netease_ai_music'),
+    ('netease', 'netease_ai_music'),
+    ('瓦卡', 'vacat_waka'),
+    ('vacat', 'vacat_waka'),
+    ('meshy', 'meshy_zaxis'),
+    ('z-axis', 'meshy_zaxis'),
+    ('runway', 'runway_aif'),
+    ('aif', 'runway_aif'),
+    ('中国创新创业大赛', 'cxcyds_official'),
+    ('cxcyds', 'cxcyds_official'),
+    ('hicool', 'hicool_official'),
+    ('创客中国', 'cnmaker_official'),
+    ('cnmaker', 'cnmaker_official'),
+    ('中国创翼', 'zgcyds_official'),
+    ('zgcyds', 'zgcyds_official'),
+    ('datafountain', 'datafountain_official'),
+    ('xfyun', 'xfyun_official'),
+    ('讯飞', 'xfyun_official'),
+    ('tianchi', 'tianchi_official'),
+    ('天池', 'tianchi_official'),
+    ('kaggle', 'kaggle_competitions'),
+    ('devpost', 'devpost_challenges'),
+    ('mlh', 'mlh_events'),
+    ('major league hacking', 'mlh_events'),
+    ('v2ex', 'v2ex_create'),
+    ('agi bar', 'agi_bar'),
+    ('去探索', 'quzousuo'),
+    ('aitop100', 'aitop100'),
+    ('hackertrip', 'hackertrip'),
+    ('competehub', 'competehub'),
+    ('机器之心', 'tech_media_events'),
+    ('量子位', 'tech_media_events'),
+    ('36氪', 'tech_media_events'),
+]
+
+
+def infer_group(rec):
+    """按平台/来源推断采集分组；未知平台返回 None，由编辑补。"""
+    if rec.get('collect_group'):
+        return rec['collect_group']
+    hay = ' '.join(str(rec.get(k) or '') for k in ('platform', 'source', 'author')).lower()
+    for needle, key in GROUP_HINTS:
+        if needle in hay:
+            return key
+    return None
+
 TPL = ['GitHub 开源开发者工具', 'AtCoder 官方线上赛', 'free-for.dev 收录的长期免费 API',
        '官网核实 收录的长期免费 API', '待编辑核实赛事信息']
 
@@ -70,6 +126,58 @@ def deep_link(u):
 
 def norm_title(t):
     return re.sub(r'[\s\W_]+', '', t or '').lower()
+
+
+# ===== 赛事优势标签：大额算力补贴门槛 =====
+# 用户口径：算力补贴价值不低于 20 美元；人民币按 $1≈¥7.2 折算，约 ¥144。
+BIG_COMPUTE_MIN_USD = 20.0
+BIG_COMPUTE_MIN_CNY = 144.0
+FX_CNY_PER_USD = 7.2
+_COMPUTE_WORD = r'(?:算力|GPU|显卡)'
+_CUR = r'(?:US\$|USD|美元|美金|\$|¥|￥|RMB|人民币)'
+_NUM = r'(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?'
+_COMPUTE_AMOUNT_RES = [
+    re.compile(rf'{_COMPUTE_WORD}[^0-9。；\n]{{0,25}}{_CUR}\s*({_NUM})', re.I),
+    re.compile(rf'{_CUR}\s*({_NUM})[^0-9。；\n]{{0,25}}{_COMPUTE_WORD}', re.I),
+    re.compile(rf'{_COMPUTE_WORD}[^0-9。；\n]{{0,25}}({_NUM})\s*(?:美元|美金|USD)', re.I),
+    re.compile(rf'({_NUM})\s*(?:美元|美金|USD)[^0-9。；\n]{{0,25}}{_COMPUTE_WORD}', re.I),
+    re.compile(rf'{_COMPUTE_WORD}[^0-9。；\n]{{0,25}}({_NUM})\s*(?:元|块|人民币|RMB)', re.I),
+    re.compile(rf'({_NUM})\s*(?:元|块|人民币|RMB)[^0-9。；\n]{{0,25}}{_COMPUTE_WORD}', re.I),
+]
+
+
+def _tag_set(rec):
+    raw = rec.get('tags') or ''
+    if isinstance(raw, (list, tuple, set)):
+        raw = ','.join(str(x) for x in raw)
+    return {t.strip() for t in re.split(r'[,，]', str(raw)) if t.strip()}
+
+
+def _compute_subsidy_usd_values(text):
+    vals = []
+    for pat in _COMPUTE_AMOUNT_RES:
+        for m in pat.finditer(text or ''):
+            raw = m.group(1).replace(',', '')
+            try:
+                num = float(raw)
+            except ValueError:
+                continue
+            hit = m.group(0)
+            if re.search(r'美元|美金|USD|US\$|\$', hit, re.I):
+                vals.append(num)
+            elif re.search(r'元|块|人民币|RMB|¥|￥', hit, re.I):
+                vals.append(num / FX_CNY_PER_USD)
+    return vals
+
+
+def has_big_compute_subsidy(rec):
+    """赛事是否写明 >= $20 的算力补贴；只认算力/GPU 语境里的金额。"""
+    text = ' '.join(str(rec.get(k) or '') for k in
+                    ('benefit_amount', 'quota_amount', 'description', 'content_md'))
+    extra = rec.get('extra_data')
+    if extra:
+        text += ' ' + (json.dumps(extra, ensure_ascii=False) if not isinstance(extra, str) else extra)
+    return any(v >= BIG_COMPUTE_MIN_USD for v in _compute_subsidy_usd_values(text))
 
 
 def tier_of(rec):
@@ -126,6 +234,17 @@ def validate(rec):
         errs.append('赛事缺截止日期')
     if mc == 'events' and not deep_link(url):
         errs.append('赛事链接不是详情深链')
+    if mc == 'events':
+        # 用户口径：所有赛事必须有现金奖金；Codeforces/洛谷这类无奖金赛一律不收。
+        prize_text = ' '.join(str(rec.get(k) or '') for k in
+                              ('benefit_amount', 'quota_amount', 'description', 'title'))
+        if any(t in prize_text for t in ('免费参赛', '无奖金', '公益免费', '只发证书')):
+            errs.append('赛事必须去掉“免费/无奖金/只发证书”表述，并写明现金奖金')
+        elif not (re.search(r'奖金|奖池|现金|奖金池|¥|￥|\$|USD|RMB|美元|美金|万元', prize_text, re.I)
+                  and re.search(r'\d', prize_text)):
+            errs.append('赛事必须有现金奖金（benefit_amount 或描述写明金额/奖金池）')
+        if '大额算力补贴' in _tag_set(rec) and not has_big_compute_subsidy(rec):
+            errs.append('大额算力补贴需写明算力补贴金额，且不低于 20 美元（约 ¥144）')
     if (rec.get('value_level') == 'A') and not (rec.get('quota_amount') or rec.get('benefit_amount')):
         errs.append('A 级福利缺具体额度')
     return errs
@@ -161,7 +280,7 @@ def build_sql(recs, batch):
             'main_cat', 'sub_cat', 'content_md', 'extra_data', 'is_llm_api', 'tags',
             'cover_image', 'source_tier', 'channel_type', 'value_level', 'deadline',
             'quota_amount', 'need_card', 'valid_until', 'tier_code', 'quality_grade',
-            'verified_at', 'import_batch']
+            'verified_at', 'import_batch', 'collect_group']
     out = []
     for r in recs:
         nc = 'NULL' if r.get('need_card') is None else str(int(bool(r.get('need_card'))))
@@ -179,7 +298,7 @@ def build_sql(recs, batch):
             q(r.get('deadline')), q(r.get('quota_amount')),
             nc,
             q(r.get('valid_until')), q(r['_tier']), q(r['_grade']),
-            q(now), q(batch),
+            q(now), q(batch), q(infer_group(r)),
         ]
         out.append('INSERT INTO activities (%s) VALUES (%s);' % (','.join(cols), ','.join(vals)))
     return '\n'.join(out)

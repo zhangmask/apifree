@@ -1,0 +1,434 @@
+{
+  "version": 3,
+  "updated_at": "2026-11-30",
+  "rules": {
+    "events_require_cash_prize": true,
+    "prize_keywords": ["奖金", "奖池", "现金", "¥", "￥", "$", "USD", "万元", "万"],
+    "forbidden_prize_text": ["免费参赛", "无奖金", "公益免费", "只发证书"],
+    "contest_definition": "创赛：政府或创投机构主办、面向公司/初创团队的创业融资赛事，必须有现金奖金。蓝桥杯、NOI、Codeforces、洛谷这类无现金奖赛事不收录，也不归入创赛。",
+    "aigc_definition": "AIGC：AI 生成视频、音乐、图像/视觉、3D 建模等创作赛，必须有现金奖金；泛数据/机器学习竞赛归 algorithm，不归入 AIGC。",
+    "algorithm_definition": "算法/数据科学：讯飞 AI 开发者大赛、天池、Kaggle、DataFountain 等数据挖掘、机器学习、算法与 AI 应用赛，必须有现金奖金；不属于创赛，也不归入 AIGC。",
+    "hackathon_definition": "黑客松：国际黑客松平台（Devpost / MLH 等），必须有现金奖金或明确奖金池；只有周边/积分的活动不收录。",
+    "clue_source_definition": "线索源：V2EX、AGI Bar、去探索、AITOP100、HackerTrip、AI赛事通、科技媒体等聚合入口；只作线索，必须回源核实奖金后才能入库。",
+    "perk_tag_rules": {
+      "大额算力补贴": {
+        "min_usd": 20,
+        "min_cny": 144,
+        "fx_cny_per_usd": 7.2,
+        "note": "算力/GPU 额度价值不低于 20 美元（人民币约 ¥144）才能勾选；必须写明金额，不从“提供算力”推断。"
+      }
+    }
+  },
+  "groups": [
+    {
+      "key": "cxcyds_official",
+      "name": "中国创新创业大赛 · 官网",
+      "platform": "中国创新创业大赛",
+      "channel": "工信部火炬中心官网 / 地方赛公告",
+      "main_cat": "events",
+      "sub_cat": "contest",
+      "cadence": "weekly",
+      "tier": "T1",
+      "enabled": true,
+      "kind": "contest_source",
+      "targets": [
+        {"label": "大赛官网", "type": "web", "url": "https://www.cxcyds.com/", "account": null},
+        {"label": "地方赛总体方案", "type": "web", "url": "http://www.cxcyds.com/cxcyds/dsfa/lmtt.shtml", "account": null}
+      ],
+      "note": "只收企业组/初创组且地方赛公告写明现金奖的赛区；奖金按各省市公告逐条核验，无现金奖的赛区不录。"
+    },
+    {
+      "key": "hicool_official",
+      "name": "HICOOL 全球创业大赛 · 官网",
+      "platform": "HICOOL",
+      "channel": "大赛官网 / 全球创业者峰会",
+      "main_cat": "events",
+      "sub_cat": "contest",
+      "cadence": "weekly",
+      "tier": "T1",
+      "enabled": true,
+      "kind": "contest_source",
+      "targets": [
+        {"label": "大赛官网", "type": "web", "url": "https://www.hicool.com/", "account": null},
+        {"label": "2026 大赛页", "type": "web", "url": "https://www.hicool.com/web/#/match2026", "account": null}
+      ],
+      "note": "面向全球创业团队/初创公司；2026 一等奖 200 万、二等奖 100 万、三等奖 50 万、优胜 20 万，共 200 席。"
+    },
+    {
+      "key": "cnmaker_official",
+      "name": "创客中国 · 官网",
+      "platform": "创客中国",
+      "channel": "工信部中小企业创新创业大赛官网",
+      "main_cat": "events",
+      "sub_cat": "contest",
+      "cadence": "weekly",
+      "tier": "T2",
+      "enabled": true,
+      "kind": "contest_source",
+      "targets": [
+        {"label": "大赛首页", "type": "web", "url": "https://www.cnmaker.org.cn/", "account": null},
+        {"label": "赛事列表", "type": "web", "url": "https://www.cnmaker.org.cn/ds_competition/index.html", "account": null}
+      ],
+      "note": "企业组/创客组分开评奖；只收公告写明现金奖的专题赛/区域赛，奖金按各赛区公告核验。"
+    },
+    {
+      "key": "zgcyds_official",
+      "name": "中国创翼 · 官网",
+      "platform": "中国创翼",
+      "channel": "人社部创业创新大赛官网",
+      "main_cat": "events",
+      "sub_cat": "contest",
+      "cadence": "weekly",
+      "tier": "T2",
+      "enabled": true,
+      "kind": "contest_source",
+      "targets": [
+        {"label": "大赛官网", "type": "web", "url": "https://zgcyds.newjobs.com.cn/html/web/", "account": null}
+      ],
+      "note": "人社部主办，面向创业者/初创团队；全国总决赛一等奖 5 万、二等奖 3 万、三等奖 2 万、优秀奖 1 万（免税）。"
+    },
+    {
+      "key": "tapnow_arena",
+      "name": "TapNow · 竞技场 / 大赛",
+      "platform": "TapNow",
+      "channel": "TapNow Arena 官方赛事页",
+      "main_cat": "events",
+      "sub_cat": "aigc",
+      "cadence": "daily",
+      "tier": "T1",
+      "enabled": true,
+      "kind": "aigc_source",
+      "targets": [
+        {"label": "TapNow Arena", "type": "web", "url": "https://app.tapnow.media/", "account": null},
+        {"label": "TapNow 官网", "type": "web", "url": "https://www.tapnow.tv/zh", "account": null}
+      ],
+      "note": "AI 视频/影像创作赛主源；只收有现金奖池的场次（如仰望 40 万、Seedance 百万现金池），积分/灵感值活动不单独立项。"
+    },
+    {
+      "key": "kling_ai",
+      "name": "可灵 AI · 活动专区",
+      "platform": "可灵 AI",
+      "channel": "官方活动专区 / 可灵 AI 创作者大赛",
+      "main_cat": "events",
+      "sub_cat": "aigc",
+      "cadence": "weekly",
+      "tier": "T1",
+      "enabled": true,
+      "kind": "aigc_source",
+      "targets": [
+        {"label": "活动专区", "type": "web", "url": "https://app.klingai.com/cn/activity-zone", "account": null}
+      ],
+      "note": "AI 视频/影像/AI 广告创作赛；只收公告写明现金奖的赛事（如 4K 影像 2.5 万美元、公益影像 10 万），纯灵感值赛不录。"
+    },
+    {
+      "key": "jimeng_ai",
+      "name": "即梦 AI · 活动中心",
+      "platform": "即梦 AI",
+      "channel": "官方活动中心 / AI 短剧与影像赛",
+      "main_cat": "events",
+      "sub_cat": "aigc",
+      "cadence": "weekly",
+      "tier": "T1",
+      "enabled": true,
+      "kind": "aigc_source",
+      "targets": [
+        {"label": "即梦首页", "type": "web", "url": "https://jimeng.jianying.com/", "account": null},
+        {"label": "当前 AI 短剧创作计划", "type": "web", "url": "https://jimeng.jianying.com/ai-tool/activity-detail/2026-888-dreamina-weekly-challenge", "account": null}
+      ],
+      "note": "AI 视频/短剧/影像创作赛；只收有现金/保底金额的赛事，积分与流量扶持需与现金奖同时存在才录。"
+    },
+    {
+      "key": "jingrui_ai",
+      "name": "鲸锐 AI 创作大赛 · 优酷",
+      "platform": "鲸锐 AI 创作大赛",
+      "channel": "优酷官方赛事站",
+      "main_cat": "events",
+      "sub_cat": "aigc",
+      "cadence": "weekly",
+      "tier": "T2",
+      "enabled": true,
+      "kind": "aigc_source",
+      "targets": [
+        {"label": "赛事官网", "type": "web", "url": "https://jingrui-ai-competition.youku.com/", "account": null}
+      ],
+      "note": "虎鲸文娱/优酷主办，AI 视频创作赛；总奖金 1000 万、单项最高 200 万，265 个获奖名额。"
+    },
+    {
+      "key": "netease_ai_music",
+      "name": "网易云音乐 · AI 音乐创作大赛",
+      "platform": "网易云音乐",
+      "channel": "站内 AI 创作大赛专题",
+      "main_cat": "events",
+      "sub_cat": "aigc",
+      "cadence": "monthly",
+      "tier": "T2",
+      "enabled": true,
+      "kind": "aigc_source",
+      "targets": [
+        {"label": "站内搜索「AI创作大赛」", "type": "web", "url": "https://music.163.com/", "account": null}
+      ],
+      "note": "AI 音乐/AI MV 双赛道；只收有现金奖的赛季（第 2 届总奖金 100 万），无现金奖的音乐征集不录。"
+    },
+    {
+      "key": "vacat_waka",
+      "name": "瓦卡奖 · AI 视觉创意大赛",
+      "platform": "瓦卡奖 VACAT",
+      "channel": "龙岗政府在线 / 抖音官方公告",
+      "main_cat": "events",
+      "sub_cat": "aigc",
+      "cadence": "monthly",
+      "tier": "T2",
+      "enabled": true,
+      "kind": "aigc_source",
+      "targets": [
+        {"label": "2026 全球征稿公告", "type": "web", "url": "https://www.lg.gov.cn/gkmlpt/content/12/12890/mpost_12890803.html", "account": null}
+      ],
+      "note": "抖音 + 龙岗区政府 + 上影主办，AI 视觉/AI 短片/AI 音乐视觉；视频金奖 2 万、图像金奖 1 万、穹顶巨幕最高 8 万。每届以政府公告为准。"
+    },
+    {
+      "key": "meshy_zaxis",
+      "name": "Meshy · Z-Axis Awards",
+      "platform": "Meshy",
+      "channel": "Z-Axis Awards 官方赛事页",
+      "main_cat": "events",
+      "sub_cat": "aigc",
+      "cadence": "monthly",
+      "tier": "T2",
+      "enabled": true,
+      "kind": "aigc_source",
+      "targets": [
+        {"label": "Meshy 官网", "type": "web", "url": "https://www.meshy.ai/", "account": null}
+      ],
+      "note": "AI 3D 创作赛；总奖金 30 万美元、6 赛道、70+ 获奖者，单项最高 1 万美元，报名截至 2027-01-24。"
+    },
+    {
+      "key": "runway_aif",
+      "name": "Runway AI Festival",
+      "platform": "Runway",
+      "channel": "AIF 官方赛事站",
+      "main_cat": "events",
+      "sub_cat": "aigc",
+      "cadence": "monthly",
+      "tier": "T2",
+      "enabled": true,
+      "kind": "aigc_source",
+      "targets": [
+        {"label": "AIF 官网", "type": "web", "url": "https://aif.runway.com/", "account": null}
+      ],
+      "note": "国际 AI 影像赛；Film 赛道 Grand Prix 5 万美元、Gold 2.5 万、Silver 1 万，必须使用生成式视频。"
+    },
+    {
+      "key": "xfyun_official",
+      "name": "讯飞 AI 开发者大赛 · 官网",
+      "platform": "讯飞开放平台",
+      "channel": "iFLYTEK AI 开发者大赛赛题列表",
+      "main_cat": "events",
+      "sub_cat": "algorithm",
+      "cadence": "weekly",
+      "tier": "T1",
+      "enabled": true,
+      "kind": "algorithm_source",
+      "targets": [
+        {"label": "大赛首页", "type": "web", "url": "https://challenge.xfyun.cn/", "account": null},
+        {"label": "星火杯", "type": "web", "url": "https://challenge.xfyun.cn/xinghuo?ch=y", "account": null}
+      ],
+      "note": "数据/算法/AI 应用赛，归 algorithm，不归 AIGC；只收赛题页写明现金奖的赛道（如 1 万、2.5 万、1 万美元），资源包/证书/周边不单独立项。"
+    },
+    {
+      "key": "tianchi_official",
+      "name": "阿里云天池 · 竞赛列表",
+      "platform": "天池",
+      "channel": "天池大数据竞赛 activeList",
+      "main_cat": "events",
+      "sub_cat": "algorithm",
+      "cadence": "weekly",
+      "tier": "T1",
+      "enabled": true,
+      "kind": "algorithm_source",
+      "targets": [
+        {"label": "竞赛列表", "type": "web", "url": "https://tianchi.aliyun.com/competition/activeList", "account": null}
+      ],
+      "note": "数据/算法赛，归 algorithm；只收列表标注 Bonus/奖金池的赛题，无奖金练习赛不录；AIGC 内容创作赛道另归 AIGC。"
+    },
+    {
+      "key": "kaggle_competitions",
+      "name": "Kaggle · Competitions",
+      "platform": "Kaggle",
+      "channel": "官方 Competitions 列表",
+      "main_cat": "events",
+      "sub_cat": "algorithm",
+      "cadence": "weekly",
+      "tier": "T1",
+      "enabled": true,
+      "kind": "algorithm_source",
+      "targets": [
+        {"label": "Competitions 列表", "type": "web", "url": "https://www.kaggle.com/competitions/", "account": null}
+      ],
+      "note": "数据/机器学习算法赛，归 algorithm；只收 prize 字段为现金/奖金池的 Competition（如 $50k、$700k），无奖金练习赛和纯积分赛不录。"
+    },
+    {
+      "key": "datafountain_official",
+      "name": "DataFountain · 竞赛列表",
+      "platform": "DataFountain",
+      "channel": "数据科学竞赛列表",
+      "main_cat": "events",
+      "sub_cat": "algorithm",
+      "cadence": "weekly",
+      "tier": "T2",
+      "enabled": true,
+      "kind": "algorithm_source",
+      "targets": [
+        {"label": "竞赛列表", "type": "web", "url": "https://www.datafountain.cn/competitions?page=1", "account": null}
+      ],
+      "note": "数据科学/算法赛，归 algorithm；只收竞赛页标注奖金（¥）的赛题，奖金池按页面金额核验；AIGC 内容创作赛道另归 AIGC。"
+    },
+    {
+      "key": "devpost_challenges",
+      "name": "Devpost · Hackathons",
+      "platform": "Devpost",
+      "channel": "官方黑客松列表",
+      "main_cat": "events",
+      "sub_cat": "hackathon",
+      "cadence": "weekly",
+      "tier": "T1",
+      "enabled": true,
+      "kind": "hackathon_source",
+      "targets": [
+        {"label": "Hackathons 列表", "type": "web", "url": "https://devpost.com/hackathons", "account": null}
+      ],
+      "note": "国际线上黑客松主源；只收 prizeAmount 明确为现金/现金奖池的赛事，纯 credits/周边不录。"
+    },
+    {
+      "key": "mlh_events",
+      "name": "MLH · 赛季日历",
+      "platform": "Major League Hacking",
+      "channel": "官方赛季 Events",
+      "main_cat": "events",
+      "sub_cat": "hackathon",
+      "cadence": "weekly",
+      "tier": "T1",
+      "enabled": true,
+      "kind": "hackathon_source",
+      "targets": [
+        {"label": "2026 赛季 Events", "type": "web", "url": "https://mlh.io/seasons/2026/events", "account": null}
+      ],
+      "note": "国际学生黑客松；只收有明确现金奖/奖金池的场次，仅有赞助周边的不录。跨年时更新赛季 URL。"
+    },
+    {
+      "key": "v2ex_create",
+      "name": "V2EX · 分享创造 / 奇思妙想",
+      "platform": "V2EX",
+      "channel": "社区节点",
+      "main_cat": "sources",
+      "sub_cat": "mixed",
+      "cadence": "daily",
+      "tier": "T3",
+      "enabled": true,
+      "kind": "clue_source",
+      "targets": [
+        {"label": "分享创造节点", "type": "web", "url": "https://www.v2ex.com/go/create", "account": null},
+        {"label": "奇思妙想节点", "type": "web", "url": "https://www.v2ex.com/go/ideas", "account": null}
+      ],
+      "note": "线索源：搜「大赛 / 比赛 / 黑客松 / 奖金」，只作线索，必须回源核实主办方与现金奖后入库。"
+    },
+    {
+      "key": "agi_bar",
+      "name": "AGI Bar · 活动日历",
+      "platform": "AGI Bar",
+      "channel": "官方活动日历",
+      "main_cat": "sources",
+      "sub_cat": "mixed",
+      "cadence": "daily",
+      "tier": "T3",
+      "enabled": true,
+      "kind": "clue_source",
+      "targets": [
+        {"label": "活动日历", "type": "web", "url": "https://agi.bar/", "account": null}
+      ],
+      "note": "北京/上海 AI 社区活动场；筛比赛、黑客松、Demo Day，回源核实奖金后入库。"
+    },
+    {
+      "key": "quzousuo",
+      "name": "去探索 · 社区活动",
+      "platform": "去探索",
+      "channel": "公众号 / 社群 / 活动海报",
+      "main_cat": "sources",
+      "sub_cat": "mixed",
+      "cadence": "weekly",
+      "tier": "T3",
+      "enabled": true,
+      "kind": "clue_source",
+      "targets": [
+        {"label": "微信公众号/社群", "type": "account", "url": "https://mp.weixin.qq.com/", "account": "去探索"}
+      ],
+      "note": "线索源：官网入口待补，先盯公众号/社群活动海报；涉及 OPC、黑客松、AI 创作赛，回源核实奖金后入库。"
+    },
+    {
+      "key": "aitop100",
+      "name": "AITOP100 · AI 大赛聚合",
+      "platform": "AITOP100",
+      "channel": "AI 创作大赛频道",
+      "main_cat": "sources",
+      "sub_cat": "mixed",
+      "cadence": "daily",
+      "tier": "T3",
+      "enabled": true,
+      "kind": "clue_source",
+      "targets": [
+        {"label": "大赛聚合首页", "type": "web", "url": "https://www.aitop100.cn/", "account": null},
+        {"label": "视频/活动频道", "type": "web", "url": "https://video.aitop100.cn/", "account": null}
+      ],
+      "note": "AIGC 创作赛聚合；只作线索，按「有现金奖 + 官方报名页」回源核实后入库。"
+    },
+    {
+      "key": "hackertrip",
+      "name": "HackerTrip · 黑客松聚合",
+      "platform": "HackerTrip",
+      "channel": "黑客松赛事发现",
+      "main_cat": "sources",
+      "sub_cat": "mixed",
+      "cadence": "daily",
+      "tier": "T3",
+      "enabled": true,
+      "kind": "clue_source",
+      "targets": [
+        {"label": "赛事发现首页", "type": "web", "url": "https://hackertrip.space/", "account": null}
+      ],
+      "note": "按城市/时间/主题聚合黑客松；只作线索，回源核实奖金与报名截止。"
+    },
+    {
+      "key": "competehub",
+      "name": "AI赛事通 · CompeteHub",
+      "platform": "AI赛事通",
+      "channel": "全球 AI 竞赛聚合",
+      "main_cat": "sources",
+      "sub_cat": "mixed",
+      "cadence": "daily",
+      "tier": "T3",
+      "enabled": true,
+      "kind": "clue_source",
+      "targets": [
+        {"label": "官网", "type": "web", "url": "https://www.competehub.dev/zh", "account": null}
+      ],
+      "note": "泛 AI/数据竞赛聚合；只筛 AIGC 创作、创赛、黑客松三类，且必须有现金奖，其余算法/数据赛不录。"
+    },
+    {
+      "key": "tech_media_events",
+      "name": "科技媒体 · 赛事栏目",
+      "platform": "科技媒体",
+      "channel": "机器之心 / 量子位 / 36氪 活动报道",
+      "main_cat": "sources",
+      "sub_cat": "mixed",
+      "cadence": "daily",
+      "tier": "T3",
+      "enabled": true,
+      "kind": "clue_source",
+      "targets": [
+        {"label": "机器之心", "type": "web", "url": "https://www.jiqizhixin.com/", "account": null},
+        {"label": "量子位", "type": "web", "url": "https://www.qbitai.com/", "account": null},
+        {"label": "36氪", "type": "web", "url": "https://36kr.com/", "account": null}
+      ],
+      "note": "科技媒体赛事报道只作线索；必须找到官方报名页与奖金证据后再入库。"
+    }
+  ]
+}

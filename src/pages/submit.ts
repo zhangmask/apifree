@@ -2,32 +2,26 @@
 // 大类 → 子类 → 分类专属结构化表单
 // 编辑器：左侧 Markdown 源 / 右侧实时预览 + 工具栏 + 封面图选择
 
-export function getSubmitPage(): string {
-  return `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>投稿 · 洞犀 Rhinoloot</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=IBM+Plex+Sans:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<style>
-  *,*::before,*::after { margin:0; padding:0; box-sizing:border-box; }
-  :root {
-    --paper:#F1ECE0; --surface:#FAF6EC; --surface-2:#FFFFFF;
-    --rule:#D9CFBC; --rule-soft:#E4DCC9;
-    --ink:#2A2218; --ink-2:#5C4F3F; --ink-3:#8A7B66; --ink-4:#B3A48C;
-    --accent:#C8553D; --moss:#5C7A4A; --amber:#A6731B;
-  }
-  body { font-family:'IBM Plex Sans',sans-serif; background:var(--paper); color:var(--ink); line-height:1.55; min-height:100vh; -webkit-font-smoothing:antialiased; }
-  header { background:var(--surface); border-bottom:2px solid var(--ink); padding:14px 40px; display:flex; align-items:center; justify-content:space-between; }
-  .title { font-family:'Instrument Serif',serif; font-size:24px; }
-  .title em { font-style:italic; color:var(--accent); }
-  .back { font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--ink-3); text-decoration:none; }
-  .back:hover { color:var(--accent); }
+import { TAG_POOLS } from '../tag_pools';
+import { categoryLabel, getLocale, kinds, subcategories, wording } from '../catalog';
+import { renderSitePage, siteHref } from './site';
 
-  main { max-width:960px; margin:0 auto; padding:30px 24px 90px; }
+export function getSubmitPage(url: URL): string {
+  const locale = getLocale(url);
+  const t = (zh: string, en: string) => wording(locale, zh, en);
+  const nav = kinds.map(key => ({ key, label: categoryLabel(key, locale), subs: subcategories(key).map(([v, label]) => ({ v, label: label[locale === 'en' ? 1 : 0] })) }));
+  const partnership = url.searchParams.get('partnership') === '1';
+  const partnerTitle = locale === 'en' ? 'Partner with Rhinoloot' : '与洞犀合作';
+  const partnerCopy = locale === 'en'
+    ? 'Submit a listing with your organization, proposed partnership, and preferred contact method. Disclose any sponsorship in the description.'
+    : '请在投稿中填写机构名称、合作内容和联系渠道。涉及赞助请在简介中注明，便于编辑审核与披露。';
+  const title = partnership ? partnerTitle : t('投稿', 'Submit a listing');
+  const description = partnership ? partnerCopy : t('向洞犀推荐福利、赛事、工具或科技资讯。', 'Send Rhinoloot a benefit, competition, tool, or tech story.');
+  // 这条 @layer 声明必须和 theme.ts / components.css 完全一致，并且写在最前面。
+  // 少了它，本页会成为第一个声明 @layer site 的样式表，层顺序被定成 site → theme → base → utilities，
+  // Tailwind 的 preflight（在 base 层）就会反过来盖掉 .wrap 的 padding-inline，整页贴左边。
+  const head = `<style>@layer theme, base, site, utilities; @layer site { @scope (.submit-reading) {
+  :scope { max-width:960px; }
   .page-head { margin-bottom:22px; }
   .page-head h1 { font-family:'Instrument Serif',serif; font-size:34px; font-weight:400; }
   .page-head h1 em { font-style:italic; color:var(--accent); }
@@ -64,7 +58,7 @@ export function getSubmitPage(): string {
   .cat-card { border:1px solid var(--rule); background:var(--surface-2); padding:14px 12px; cursor:pointer; text-align:center; transition:all .15s; }
   .cat-card .cn { font-family:'Instrument Serif',serif; font-size:18px; display:block; }
   .cat-card .en { font-family:'IBM Plex Mono',monospace; font-size:9px; color:var(--ink-4); letter-spacing:.15em; }
-  .cat-card.on { border-color:var(--accent); background:#FBF1EC; }
+  .cat-card:is(:hover,.on) { border-color:var(--accent); background:var(--surface-2); }
   .cat-card.on .cn { color:var(--accent); }
 
   .subtabs { display:flex; flex-wrap:wrap; gap:8px; }
@@ -105,6 +99,8 @@ export function getSubmitPage(): string {
   #preview a { color:var(--accent); }
   #preview img { max-width:100%; border:1px solid var(--rule); margin:.5em 0; }
   #preview ul, #preview ol { padding-left:1.5em; margin:.5em 0; }
+  #preview ul { list-style:disc; }
+  #preview ol { list-style:decimal; }
   #preview blockquote { border-left:3px solid var(--rule); padding-left:14px; color:var(--ink-2); margin:1em 0; }
   #preview pre { background:var(--ink); color:var(--paper); padding:12px; overflow-x:auto; font-size:12px; font-family:'IBM Plex Mono',monospace; margin:1em 0; }
   #preview code { font-family:'IBM Plex Mono',monospace; font-size:.88em; background:var(--rule-soft); padding:1px 4px; }
@@ -137,8 +133,9 @@ export function getSubmitPage(): string {
 
   .submit-bar { display:flex; justify-content:flex-end; gap:10px; margin-top:6px; }
   .btn { font-family:'IBM Plex Sans',sans-serif; font-size:13px; font-weight:600; padding:11px 34px; border:none; cursor:pointer; background:var(--accent); color:var(--surface); }
-  .btn:hover { background:#B04830; }
+  .btn:hover { background:var(--accent-strong); }
   .btn-ghost { background:transparent; border:1px solid var(--rule); color:var(--ink-3); font-weight:400; }
+  .btn-ghost:hover { background:var(--surface-2); }
   .err { color:var(--accent); font-size:12px; min-height:16px; margin-top:8px; text-align:right; }
   .ok-box { text-align:center; padding:70px 20px; }
   .ok-box h2 { font-family:'Instrument Serif',serif; font-size:30px; font-weight:400; }
@@ -153,18 +150,15 @@ export function getSubmitPage(): string {
   .auth-box input:focus { border-color:var(--accent); }
   .auth-box button { width:100%; font-size:13px; font-weight:600; padding:11px; background:var(--accent); color:var(--surface); border:none; cursor:pointer; }
 
-  .toast { position:fixed; bottom:32px; left:50%; transform:translateX(-50%) translateY(16px); background:var(--ink); color:var(--paper); padding:10px 22px; font-size:13px; opacity:0; transition:all .3s; z-index:999; pointer-events:none; }
-  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
-
   /* ===== AI 帮忙浮动按钮 ===== */
   .ai-fab {
     position:fixed; bottom:24px; right:24px; z-index:998;
     width:52px; height:52px; border-radius:26px;
     background:var(--accent); color:#fff; border:none; cursor:pointer;
     font-size:22px; display:flex; align-items:center; justify-content:center;
-    box-shadow:0 4px 12px rgba(200,85,61,.4); transition:all .2s;
+    box-shadow:0 4px 12px #2547e633; transition:transform .2s, box-shadow .2s;
   }
-  .ai-fab:hover { transform:scale(1.1); box-shadow:0 6px 16px rgba(200,85,61,.5); }
+  .ai-fab:hover { transform:scale(1.06); box-shadow:0 6px 16px #2547e64d; }
   .ai-fab .badge {
     position:absolute; top:-4px; right:-4px; width:18px; height:18px;
     background:var(--moss); border-radius:9px; font-size:10px;
@@ -173,12 +167,12 @@ export function getSubmitPage(): string {
 
   /* ===== AI 帮忙弹窗 ===== */
   .ai-modal-overlay {
-    position:fixed; inset:0; background:rgba(42,34,24,.5); z-index:1000;
+    position:fixed; inset:0; background:#17264270; z-index:1000;
     display:none; align-items:center; justify-content:center; padding:20px;
   }
   .ai-modal-overlay.show { display:flex; }
   .ai-modal {
-    background:var(--surface); border:2px solid var(--ink); border-radius:12px;
+    background:var(--surface); border:1px solid var(--rule); border-radius:var(--radius-dialog);
     max-width:560px; width:100%; max-height:90vh; overflow-y:auto;
     box-shadow:0 20px 60px rgba(0,0,0,.3);
   }
@@ -208,7 +202,7 @@ export function getSubmitPage(): string {
   }
   .ai-modal-body .hint-box code {
     font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--accent);
-    background:rgba(200,85,61,.08); padding:2px 6px; border-radius:4px;
+    background:var(--surface); padding:2px 6px; border-radius:4px;
   }
   .ai-modal-body .github-link {
     display:inline-flex; align-items:center; gap:6px;
@@ -228,17 +222,17 @@ export function getSubmitPage(): string {
     .editor-right { min-height:280px; }
     #preview { max-height:400px; }
   }
-</style>
-</head>
-<body>
-
-<header>
-  <div class="title">RHINO<em>LOOT</em> · 投稿</div>
-  <a class="back" href="/">← 返回首页</a>
-</header>
-
-<main><div id="app"><div style="text-align:center;padding:60px;color:var(--ink-3)">载入中…</div></div></main>
-<div class="toast" id="toast"></div>
+  button,input,select,textarea,.page-head h1,.cat-card .cn,.auth-box h2,.ok-box h2 { font-family:var(--font); }
+  .page-head h1 { font-weight:680; }
+  .page-head h1 em { font-style:normal; }
+  .panel,.auth-box { border:1px solid var(--rule); border-radius:var(--radius-panel); }
+  input,select,textarea,.btn,.cat-card,.subtab { border-radius:var(--radius-control); }
+  .cat-card { min-height:var(--control); color:var(--ink); }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+}}</style>`;
+  const body = `<div class="wrap reading submit-reading">
+    <div class="detail-head"><h1>${title}</h1><p class="deck">${description}</p></div>
+    <div id="app"><p class="loading" role="status">${t('正在读取账号状态…', 'Checking your session…')}</p></div>
 
 <!-- AI 帮忙浮动按钮 -->
 <button class="ai-fab" onclick="openAiModal()" title="AI 帮忙写投稿">
@@ -278,35 +272,13 @@ export function getSubmitPage(): string {
       <button class="btn btn-ghost" onclick="closeAiModal()">关闭</button>
     </div>
   </div>
-</div>
+</div></div>`;
 
-<script>
+  const after = `<script>
   // ===== 类目体系（与后端 TAXONOMY 一致）=====
-  const NAV = [
-    { key:'events', label:'活动概览', subs:[
-      {v:'hackathon', label:'黑客松'},{v:'contest', label:'创赛'},{v:'algorithm', label:'算法赛事'},{v:'aigc', label:'AIGC 赛事'},{v:'other', label:'其他'}
-    ]},
-    { key:'products', label:'产品推荐', subs:[
-      {v:'hot', label:'热门工具'},{v:'featured', label:'精品推荐'}
-    ]},
-    { key:'api', label:'API 福利', subs:[
-      {v:'long', label:'长期福利'},{v:'short', label:'短期活动'}
-    ]},
-    { key:'news', label:'AI 资讯', subs:[
-      {v:'release', label:'模型发布'},{v:'industry', label:'行业动态'}
-    ]},
-    { key:'cases', label:'AI 实践案例', subs:[
-      {v:'practice', label:'实战案例'},{v:'tutorial', label:'教程指南'}
-    ]}
-  ];
+  const NAV = ${JSON.stringify(nav)};
   const MAIN_MAP = {}; NAV.forEach(n => MAIN_MAP[n.key] = n);
-  const TAG_POOLS = {
-    events: ['有奖金','免费参赛','学生可参赛','团队参赛','线上举办','线下举办','国际赛事','国内赛事','提供算力','新手友好','就业机会'],
-    products: ['免费','开源','图像生成','视频生成','语音合成','多模态','Agent','RAG','微调','代码助手','浏览器插件','桌面应用','移动端','国产','云服务','建站托管','数据库','开发者工具'],
-    api: ['送 Token','免费额度','无需绑卡','新用户专享','学生认证','开源模型','国产模型','国际模型'],
-    news: ['开源发布','技术突破','融资动态','政策监管','模型评测','行业分析','AI 安全'],
-    cases: ['入门级','进阶','完整项目','提示词','工作流','本地部署','避坑指南','效率提升']
-  };
+  const TAG_POOLS = ${JSON.stringify(TAG_POOLS)};
   const BT = String.fromCharCode(96); // backtick character
   const MD_TOOLBAR = [
     { label:'H1', action:() => insertMd('# ') },
@@ -327,48 +299,31 @@ export function getSubmitPage(): string {
     { label:'表格', action:() => insertMd('\\n| 列1 | 列2 |\\n| --- | --- |\\n| 内容 | 内容 |\\n') },
   ];
 
-  let token = localStorage.getItem('apifree_token');
-  let currentUser = null;
+  let editorUser;
   let selMain = null, selSub = null;
   let pickedTags = [];
   let periods = [];
   let coverImages = [];   // [{url, file}]
   let selectedCover = null;
 
-  function authH() { return { 'Authorization':'Bearer '+token, 'Content-Type':'application/json' }; }
   function esc(s) { return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
-  async function init() {
-    if (!token) { renderLogin(); return; }
-    try {
-      const me = await fetch('/api/auth/me', { headers:authH() }).then(r=>r.json());
-      if (!me.success) { localStorage.removeItem('apifree_token'); token=null; renderLogin(); return; }
-      currentUser = me.user;
-      renderStep1();
-    } catch(e) { renderLogin(); }
+  function syncSubmission() {
+    const username = currentUser?.username ?? null;
+    if (username === editorUser) return;
+    editorUser = username;
+    if (currentUser) resetAll();
+    else renderLogin();
   }
 
   function renderLogin() {
     document.getElementById('app').innerHTML =
-      '<div class="auth-box"><h2>登录后<em>投稿</em></h2><p>投稿需登录，审核结果将通过站内通知告知</p>' +
-      '<input id="liEmail" type="email" placeholder="邮箱">' +
-      '<input id="liPw" type="password" placeholder="密码">' +
-      '<div class="err" id="liErr" style="text-align:center"></div>' +
-      '<button onclick="doLogin()">登录</button>' +
-      '<p style="margin-top:14px;font-size:12px">没有账号？<a href="/" style="color:var(--accent)">回首页注册</a></p></div>';
-  }
-  async function doLogin() {
-    const email = document.getElementById('liEmail').value.trim();
-    const pw = document.getElementById('liPw').value;
-    try {
-      const r = await fetch('/api/auth/login', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ email, password:pw }) }).then(r=>r.json());
-      if (r.success) { token = r.token; localStorage.setItem('apifree_token', token); currentUser = r.user; renderStep1(); }
-      else document.getElementById('liErr').textContent = r.error||'登录失败';
-    } catch(e) { document.getElementById('liErr').textContent = '网络错误'; }
+      '<div class="auth-box"><h2>' + siteText('登录后投稿', 'Sign in to submit') + '</h2><p>' + siteText('审核结果会发到站内通知。', 'Review updates will appear in your inbox.') + '</p>' +
+      '<button class="btn" type="button" onclick="openAuth()">' + siteText('登录或注册', 'Sign in or register') + '</button></div>';
   }
 
   // ===== 步骤指示 =====
-  const STEPS = ['选择分类', '填写内容'];
+  const STEPS = [siteText('大类', 'Category'), siteText('子类', 'Subcategory'), siteText('填写内容', 'Details')];
   function renderStepIndicator(step) {
     return '<div class="step-bar">' +
       STEPS.map((s, i) =>
@@ -385,9 +340,9 @@ export function getSubmitPage(): string {
   function renderStep1() {
     document.getElementById('app').innerHTML =
       renderStepIndicator(0) +
-      '<div class="page-head"><h1>选择<em>大类</em></h1><p>我要投稿的内容属于哪个板块</p></div>' +
+      '<div class="page-head"><h2>' + siteText('选择档案分类', 'Choose a category') + '</h2></div>' +
       '<div class="panel"><div class="cat-grid">' +
-        NAV.map(n => '<div class="cat-card" onclick="pickMain(&#39;'+n.key+'&#39;)"><span class="cn">'+n.label+'</span><span class="en">'+n.key.toUpperCase()+'</span></div>').join('') +
+        NAV.map(n => '<button class="cat-card" type="button" onclick="pickMain(&#39;'+n.key+'&#39;)"><span class="cn">'+n.label+'</span></button>').join('') +
       '</div></div>';
   }
   function pickMain(k) { selMain = k; selSub = null; renderStep2(); }
@@ -397,11 +352,11 @@ export function getSubmitPage(): string {
     const n = MAIN_MAP[selMain];
     document.getElementById('app').innerHTML =
       renderStepIndicator(1) +
-      '<div class="page-head"><h1>'+n.label+' <em>· 子类</em></h1><p>选择具体分类</p></div>' +
+      '<div class="page-head"><h2>'+n.label+' · '+siteText('子类', 'Subcategory')+'</h2></div>' +
       '<div class="panel"><div class="subtabs">' +
         n.subs.map(s => '<button class="subtab" onclick="pickSub(&#39;'+s.v+'&#39;)">'+s.label+'</button>').join('') +
       '</div></div>' +
-      '<div class="submit-bar"><button class="btn btn-ghost" onclick="renderStep1()">上一步</button></div>';
+      '<div class="submit-bar"><button class="btn btn-ghost" onclick="renderStep1()">'+siteText('上一步', 'Back')+'</button></div>';
   }
   function pickSub(v) { selSub = v; pickedTags = []; periods = []; coverImages = []; selectedCover = null; renderForm(); }
 
@@ -411,12 +366,12 @@ export function getSubmitPage(): string {
     const isApi = selMain === 'api';
     const isShort = isApi && selSub === 'short';
     const isLong = isApi && selSub === 'long';
-    const hasMd = selMain === 'products' || selMain === 'news' || selMain === 'cases' || isEvents;
+    const hasMd = selMain === 'products' || isEvents;
     const isAdminUser = !!(currentUser && currentUser.is_admin);
 
     let html =
       renderStepIndicator(2) +
-      '<div class="page-head"><h1>填写<em>内容</em></h1><p>' + MAIN_MAP[selMain].label + ' · ' + subLabel(selSub) + ' · ' +
+      '<div class="page-head"><h2>'+siteText('填写内容', 'Listing details')+'</h2><p>' + MAIN_MAP[selMain].label + ' · ' + subLabel(selSub) + ' · ' +
       (isAdminUser ? '管理员投稿：<b>直接发布</b>，自动带官方标签' : '提交后由管理员审核，结果站内通知') + '</p></div>';
 
     // ===== 封面图上传区（始终显示）=====
@@ -446,6 +401,14 @@ export function getSubmitPage(): string {
         '<div class="field" style="flex:1"><label>截止日期</label><input id="fEnd" type="date"></div>' +
       '</div></div>';
 
+    if (isEvents || isApi) {
+      html += '<div class="panel"><h2>参与与使用</h2>' +
+        '<div class="field"><label for="fEligibility">官方参与条件</label><textarea id="fEligibility" rows="2" placeholder="如仅限在校学生、仅限初创企业，或需中国大陆手机号。按官方说明填写"></textarea></div>' +
+        '<div class="field"><label for="fRegions">官方明确列出的适用地区（可选）</label><input id="fRegions" placeholder="明确适用时填 GLOBAL、CN、US 等。未说明则留空"></div>' +
+        '<div class="field"><label for="fClaimSteps">领取或报名步骤（每行一步）</label><textarea id="fClaimSteps" rows="3"></textarea></div>' +
+        '<div class="field"><label for="fUsage">怎么用</label><textarea id="fUsage" rows="2"></textarea></div></div>';
+    }
+
     // 赛事结构化信息
     if (isEvents) {
       html += '<div class="panel"><h2>时间信息 / Timeline</h2>' +
@@ -462,8 +425,8 @@ export function getSubmitPage(): string {
 
       html += '<div class="panel"><h2>标签 / Tags</h2>' +
         '<div class="field"><label>官方标签 <span class="hint">可检索，建议选 3-5 个</span></label><div class="chip-box">' +
-          TAG_POOLS[selMain].map(t => '<span class="chip" data-t="'+t+'" onclick="toggleTag(this)">'+t+'</span>').join('') +
-        '</div></div>' +
+          (TAG_POOLS[selMain] || []).map(t => '<span class="chip" data-t="'+t+'" onclick="toggleTag(this)">'+t+'</span>').join('') +
+        '</div>' + (selMain === 'events' ? '<div class="hint" style="margin-top:6px">「大额算力补贴」仅限 ≥ $20（约 ¥144）的算力额度，需在描述/额度里写明。</div>' : '') + '</div>' +
         '<div class="field"><label>自定义标签 <span class="hint">不参与检索，最多 5 个，逗号分隔</span></label><input id="fCustomTags" placeholder="如：具身智能，自动驾驶"></div></div>';
 
       html += '<div class="panel"><h2>其他信息 / Details</h2>' +
@@ -472,7 +435,7 @@ export function getSubmitPage(): string {
           '<div class="field" style="flex:1"><label>奖金规模</label><input id="fPrizePool" placeholder="如 ¥100 万"></div>' +
         '</div>' +
         '<div class="field"><label>奖金细则</label><textarea id="fPrizeDetail" style="min-height:70px" placeholder="各名次奖金分配、实物奖、就业机会等"></textarea></div>' +
-        '<div class="field"><label>参赛要求</label><textarea id="fEligibility" style="min-height:60px" placeholder="学历 / 年龄 / 团队人数 / 地区限制等"></textarea></div></div>';
+        '</div>';
     }
 
     // Markdown 编辑器（产品/资讯/案例/赛事均有）
@@ -509,8 +472,8 @@ export function getSubmitPage(): string {
     // 标签
     html += '<div class="panel"><h2>标签 / Tags</h2>' +
       '<div class="field"><label>官方标签 <span class="hint">可检索</span></label><div class="chip-box">' +
-        TAG_POOLS[selMain].map(t => '<span class="chip" data-t="'+t+'" onclick="toggleTag(this)">'+t+'</span>').join('') +
-      '</div></div></div>';
+        (TAG_POOLS[selMain] || []).map(t => '<span class="chip" data-t="'+t+'" onclick="toggleTag(this)">'+t+'</span>').join('') +
+      '</div>' + (selMain === 'events' ? '<div class="hint" style="margin-top:6px">「大额算力补贴」仅限 ≥ $20（约 ¥144）的算力额度，需在描述/额度里写明。</div>' : '') + '</div></div>';
 
     html += '<div class="err" id="fErr"></div>' +
       '<div class="submit-bar">' +
@@ -616,7 +579,7 @@ export function getSubmitPage(): string {
       if (blob.size > 1024 * 1024) { toast('图片超过 1MB'); return; }
       const r = await fetch('/api/upload', {
         method: 'POST',
-        headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': blob.type || 'image/webp' },
+        headers: { 'Authorization': 'Bearer ' + getToken(), 'Content-Type': blob.type || 'image/webp' },
         body: blob
       }).then(r => r.json());
       if (!r.success) { toast(r.error || '上传失败'); return; }
@@ -750,7 +713,7 @@ export function getSubmitPage(): string {
         toast('上传中…');
         const r = await fetch('/api/upload', {
           method: 'POST',
-          headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': blob.type || 'image/webp' },
+          headers: { 'Authorization': 'Bearer ' + getToken(), 'Content-Type': blob.type || 'image/webp' },
           body: blob
         }).then(r => r.json());
         if (!r.success) { toast(r.error || '上传失败'); return; }
@@ -968,7 +931,7 @@ export function getSubmitPage(): string {
         event_start: val('fEventStart'), event_end: val('fEventEnd'),
         custom_periods: periods.filter(p=>p.name||p.start||p.end),
         organizer: val('fOrganizer'), prize_pool: val('fPrizePool'),
-        prize_detail: val('fPrizeDetail'), eligibility: val('fEligibility'),
+        prize_detail: val('fPrizeDetail'),
         custom_tags: ct
       };
     }
@@ -988,8 +951,12 @@ export function getSubmitPage(): string {
       }
     }
 
+    if (selMain === 'api' || selMain === 'events') Object.assign(body.extra_data, {
+      eligibility: val('fEligibility'), eligible_regions: val('fRegions'), claim_steps: val('fClaimSteps'), usage_note: val('fUsage')
+    });
+
     try {
-      const r = await fetch('/api/activities/submit', { method:'POST', headers:authH(), body:JSON.stringify(body) }).then(r=>r.json());
+      const r = await fetch('/api/activities/submit', { method:'POST', headers:authHeaders(), body:JSON.stringify(body) }).then(r=>r.json());
       if (r.success) {
         subClearDraft();
         const published = !!r.published;
@@ -998,14 +965,14 @@ export function getSubmitPage(): string {
             '<p>'+esc(r.message)+'</p>' +
             '<p style="margin-top:12px;font-size:13px;color:var(--ink-3)">你的内容已作为官方收录发布</p>' +
             '<div style="margin-top:20px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">' +
-              '<a class="btn" href="/" style="text-decoration:none;line-height:40px;padding:0 24px">返回首页</a>' +
+              '<a class="btn" href="${siteHref('/', locale)}" style="text-decoration:none;line-height:40px;padding:0 24px">'+siteText('返回首页', 'Home')+'</a>' +
               '<button class="btn btn-ghost" onclick="resetAll()">再投一篇</button>' +
             '</div></div>'
           : '<div class="ok-box"><h2>投稿<em>成功</em></h2>' +
             '<p>'+esc(r.message)+'</p>' +
             '<p style="margin-top:12px;font-size:13px;color:var(--ink-3)">管理员审核通过后将通过站内通知告知你</p>' +
             '<div style="margin-top:20px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">' +
-              '<a class="btn" href="/" style="text-decoration:none;line-height:40px;padding:0 24px">返回首页</a>' +
+              '<a class="btn" href="${siteHref('/', locale)}" style="text-decoration:none;line-height:40px;padding:0 24px">'+siteText('返回首页', 'Home')+'</a>' +
               '<button class="btn btn-ghost" onclick="resetAll()">再投一篇</button>' +
             '</div></div>';
         document.getElementById('app').innerHTML = successHtml;
@@ -1021,10 +988,10 @@ export function getSubmitPage(): string {
   function closeAiModal() {
     document.getElementById('aiModal').classList.remove('show');
   }
-  function toast(msg) { const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2200); }
-
-  init();
-</script>
-</body>
-</html>`;
+  window.addEventListener('rhinoloot:session', syncSubmission);
+  // 首次渲染必须自己调一次：没登录时 session.ts 的 checkLogin() 不发请求、直接 resolve，
+  // rhinoloot:session 在本脚本注册监听之前就已经派发完了，只靠事件的话表单永远停在「正在读取账号状态…」。
+  syncSubmission();
+</script>`;
+  return renderSitePage({ url, title, description, head, body, after });
 }

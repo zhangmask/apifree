@@ -1,1198 +1,364 @@
-// ===== Web 首页（洞犀 Rhinoloot）=====
-// 设计方向：报纸编辑风 · 左侧大类索引 + 顶部子类标签
-// 极简收敛：细分栏线、衬线标题、暖米白纸面
+import {
+  PAGE_SIZE, benefitAudiences, categoryLabel, currencies, getLocale, kinds, readFilters,
+  selectEntries, subcategories, subLabel, wording, type Entry, type Filters, type Kind, type Locale
+} from '../catalog';
+import { dateLabel, escapeHtml as esc, renderSitePage, renderWidget, scriptJson, siteHref, stateLabel } from './site';
+import type { CatalogCard, CatalogFilterProps, CatalogView, TimelineEntry } from '../ui/contracts';
+import { categoryTone } from '../ui/tone';
+import { previewCoverPath } from '../share-cover';
 
-export function getHomePage(): string {
-  return `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>洞犀 Rhinoloot · 免费资源指南</title>
-<meta name="description" content="洞犀 Rhinoloot · 社区投稿、编辑审核的 AI 资源指南：黑客松与算法赛事、产品推荐、大模型 API 福利、AI 资讯与实践案例。">
-<link rel="alternate" type="text/plain" href="/llms.txt">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=IBM+Plex+Sans:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<style>
-  *,*::before,*::after { margin:0; padding:0; box-sizing:border-box; }
+export function filterIssue(filters: Filters) {
+  if ((filters.min !== null || filters.max !== null || filters.sort === 'amount') && !filters.currency) return 'currency';
+  if (filters.min !== null && filters.max !== null && filters.min > filters.max) return 'amount_range';
+  if (filters.from && filters.to && filters.from > filters.to) return 'date_range';
+  return null;
+}
 
-  :root {
-    --paper: #F1ECE0;       /* 底纸 */
-    --surface: #FAF6EC;     /* 卡面 */
-    --surface-2: #FFFFFF;   /* hover/浮层 */
-    --rule: #D9CFBC;        /* 分割线 */
-    --rule-soft: #E4DCC9;   /* 软分割 */
-    --ink: #2A2218;         /* 主墨 */
-    --ink-2: #5C4F3F;       /* 次墨 */
-    --ink-3: #8A7B66;       /* 弱墨 */
-    --ink-4: #B3A48C;       /* 最弱 */
-    --accent: #C8553D;      /* 赤陶红 */
-    --amber: #A6731B;       /* 深琥珀 - 限时 */
-    --moss: #5C7A4A;        /* 苔绿 - 官方 */
-  }
+const kindLink = (kind: Kind | undefined, locale: Locale) => siteHref(kind ? `/browse?kind=${kind}` : '/browse', locale);
 
-  html { scroll-behavior: smooth; }
-  body {
-    font-family: 'IBM Plex Sans', sans-serif;
-    background: var(--paper);
-    color: var(--ink);
-    line-height: 1.55;
-    min-height: 100vh;
-    -webkit-font-smoothing: antialiased;
-    text-rendering: optimizeLegibility;
-  }
+function withFilters(url: URL, path: string, changes: Record<string, string | null> = {}) {
+  const params = new URLSearchParams(url.searchParams);
+  params.delete('page');
+  for (const [key, value] of Object.entries(changes)) if (value) params.set(key, value); else params.delete(key);
+  const query = params.toString();
+  return path + (query ? '?' + query : '');
+}
 
-  /* ============ 顶栏 ============ */
-  .masthead {
-    background: var(--surface);
-    border-bottom: 2px solid var(--ink);
-  }
-  .mast-inner {
-    max-width: 1160px; margin: 0 auto;
-    padding: 16px 40px;
-    display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  }
-  .mast-brand {
-    font-family: 'Instrument Serif', serif;
-    font-size: 30px; font-weight: 400; letter-spacing: -.01em; line-height: 1;
-    display: flex; align-items: baseline; gap: 12px;
-  }
-  .mast-brand em { font-style: italic; color: var(--accent); }
-  .mast-brand .zh {
-    font-family: 'IBM Plex Sans', sans-serif;
-    font-size: 12px; font-weight: 500; color: var(--ink-3);
-    letter-spacing: .3em; border-left: 1px solid var(--rule); padding-left: 12px;
-  }
-  .mast-info {
-    font-family: 'IBM Plex Mono', monospace;
-    font-size: 11px; color: var(--ink-3); letter-spacing: .04em; line-height: 1.7;
-    display: flex; align-items: center; gap: 10px;
-  }
-  .mast-info .stat { color: var(--ink); font-weight: 600; font-size: 13px; }
-  .actions { display: flex; gap: 6px; align-items: center; }
-  .btn {
-    font-family: 'IBM Plex Sans', sans-serif; font-size: 12px; font-weight: 500;
-    padding: 7px 14px; cursor: pointer; letter-spacing: .02em;
-    transition: all .15s; border: 1px solid var(--rule);
-    background: var(--surface); color: var(--ink);
-  }
-  .btn:hover { border-color: var(--ink-2); background: var(--surface-2); }
-  .btn-primary { background: var(--accent); color: var(--surface); border-color: var(--accent); }
-  .btn-primary:hover { background: #B04830; border-color: #B04830; }
+/** 主视觉三项统计：只数真实在申的条目，不含已结束。 */
+function heroStats(entries: Entry[], now: number) {
+  const open = entries.filter(entry => entry.state !== 'ended');
+  return {
+    open: open.length,
+    soon: open.filter(entry => entry.deadline !== null && entry.deadline >= now && entry.deadline <= now + 7 * 86_400_000).length,
+    cash: open.filter(entry => entry.amount?.kind === 'cash_prize').length,
+  };
+}
 
-  /* ============ 主体布局：左栏 + 内容 ============ */
-  .layout {
-    max-width: 1160px; margin: 0 auto;
-    padding: 0 40px;
-    display: grid; grid-template-columns: 200px 1fr; gap: 0;
-    align-content: start;
-    min-height: calc(100vh - 180px);
-  }
+const CURRENCY_SIGN: Record<string, string> = {
+  CNY: '¥', USD: '$', EUR: '€', GBP: '£', INR: '₹', JPY: '¥', CAD: 'CA$', AUD: 'A$', SGD: 'S$', HKD: 'HK$',
+};
+/** 只用于柱高：把奖金折成人民币量级，让「钱多的更高」在视觉上成立。 */
+const CURRENCY_CNY: Record<string, number> = {
+  CNY: 1, USD: 7.1, INR: 0.085, EUR: 7.8, GBP: 9.1, JPY: 0.047, CAD: 5.2, AUD: 4.7, SGD: 5.3, HKD: 0.91,
+};
 
-  /* 左侧大类索引 - 报纸版面导航 */
-  .sidebar {
-    border-right: 1px solid var(--rule);
-    padding: 28px 20px 40px 0;
-    position: sticky; top: 0; align-self: start;
-    max-height: 100vh; overflow-y: auto;
-  }
-  .side-label {
-    font-family: 'IBM Plex Mono', monospace;
-    font-size: 9px; color: var(--ink-4); letter-spacing: .2em;
-    text-transform: uppercase; margin-bottom: 14px;
-  }
-  .nav-item {
-    display: block; width: 100%; text-align: left;
-    font-family: 'Instrument Serif', serif;
-    font-size: 19px; font-weight: 400; color: var(--ink-3);
-    background: none; border: none; cursor: pointer;
-    padding: 7px 0; letter-spacing: .02em;
-    border-bottom: 1px solid transparent;
-    transition: color .15s;
-  }
-  .nav-item .idx {
-    font-family: 'IBM Plex Mono', monospace; font-size: 10px;
-    color: var(--ink-4); margin-right: 8px; vertical-align: 12%;
-  }
-  .nav-item:hover { color: var(--ink-2); }
-  .nav-item.on { color: var(--ink); }
-  .nav-item.on .idx { color: var(--accent); }
-  .nav-item .cnt {
-    font-family: 'IBM Plex Mono', monospace; font-size: 10px;
-    color: var(--ink-4); margin-left: 6px; vertical-align: super;
-  }
-  .side-note {
-    margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--rule-soft);
-    font-family: 'IBM Plex Mono', monospace; font-size: 10px;
-    color: var(--ink-4); line-height: 1.9; letter-spacing: .03em;
-  }
-  .side-note a { color: var(--ink-3); text-decoration: none; border-bottom: 1px solid var(--rule); }
-  .side-note a:hover { color: var(--accent); border-color: var(--accent); }
-
-  /* 内容区 */
-  .content { padding: 28px 0 80px 32px; min-width: 0; }
-
-  /* 子类标签 - 报纸栏目条 */
-  .subtabs {
-    display: flex; gap: 0; flex-wrap: wrap;
-    border-bottom: 1px solid var(--ink);
-    margin-bottom: 4px;
-  }
-  .subtab {
-    font-family: 'IBM Plex Sans', sans-serif;
-    font-size: 13px; font-weight: 500; letter-spacing: .04em;
-    padding: 9px 18px 8px; background: none; border: none;
-    color: var(--ink-3); cursor: pointer;
-    border-bottom: 2px solid transparent; margin-bottom: -1px;
-    transition: color .15s;
-  }
-  .subtab:hover { color: var(--ink-2); }
-  .subtab.on { color: var(--ink); border-bottom-color: var(--accent); }
-  .subtab .num {
-    font-family: 'IBM Plex Mono', monospace; font-size: 10px;
-    color: var(--ink-4); margin-left: 5px; vertical-align: super;
-    padding-left: 2px;
-  }
-  .tagchips { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 0 2px; }
-  .chip {
-    font-family: 'IBM Plex Sans', sans-serif; font-size: 11.5px; font-weight: 500;
-    padding: 4px 12px; border-radius: 999px; cursor: pointer;
-    border: 1px solid var(--rule); background: var(--surface); color: var(--ink-2);
-    transition: all .12s;
-  }
-  .chip:hover { color: var(--ink); border-color: var(--ink-4); }
-  .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-
-  .section-head {
-    display: flex; align-items: baseline; justify-content: space-between;
-    padding: 18px 0 8px;
-  }
-  .section-head h2 {
-    font-family: 'Instrument Serif', serif;
-    font-size: 26px; font-weight: 400; letter-spacing: -.005em;
-  }
-  .section-head h2 em { font-style: italic; color: var(--accent); }
-  .section-meta {
-    font-family: 'IBM Plex Mono', monospace;
-    font-size: 11px; color: var(--ink-3); letter-spacing: .04em;
-  }
-
-  /* 条目 */
-  .entry {
-    background: var(--surface);
-    border: 1px solid var(--rule-soft);
-    border-left: none; border-right: none;
-    margin-bottom: 6px;
-    animation: rise .28s ease;
-  }
-  @keyframes rise { from { transform: translateY(6px); opacity: .65; } to { transform: none; opacity: 1; } }
-  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-  .entry-main {
-    display: grid; grid-template-columns: 44px 1fr auto auto;
-    gap: 18px; padding: 15px 18px; align-items: start;
-    cursor: pointer; transition: background .12s;
-  }
-  .entry-thumb { width: 132px; height: 84px; overflow: hidden; border-radius: 4px;
-    border: 1px solid var(--rule); background: var(--surface-2); }
-  .entry-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .entry-main:hover { background: var(--surface-2); }
-  .entry.locked .entry-main { cursor: default; }
-  .entry-num {
-    font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 500;
-    color: var(--ink-4); padding-top: 3px; letter-spacing: .02em;
-  }
-  .entry-main:hover .entry-num { color: var(--accent); }
-  .entry-body { min-width: 0; }
-  .entry-tags { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; flex-wrap: wrap; }
-  .cat {
-    font-family: 'IBM Plex Mono', monospace; font-size: 10px; font-weight: 500;
-    text-transform: uppercase; letter-spacing: .08em; color: var(--ink-2);
-  }
-  .cat::before { content: '●'; margin-right: 4px; font-size: 7px; vertical-align: middle; color: var(--accent); }
-  .platform { font-family: 'IBM Plex Sans', sans-serif; font-size: 11px; color: var(--ink-3); font-weight: 500; }
-  .platform::before { content: '/ '; color: var(--ink-4); }
-  .origin {
-    font-family: 'IBM Plex Mono', monospace; font-size: 10px;
-    padding: 1px 7px; border: 1px solid var(--rule); color: var(--ink-3); letter-spacing: .03em;
-  }
-  .origin.official { color: var(--moss); border-color: rgba(92,122,74,.3); background: rgba(92,122,74,.08); }
-  .origin.ugc { color: var(--accent); border-color: rgba(200,85,61,.25); }
-  .entry h3 {
-    font-family: 'Instrument Serif', 'Noto Serif SC', 'Songti SC', SimSun, serif;
-    font-size: 20px; font-weight: 400;
-    line-height: 1.5; color: var(--ink); margin: 0 0 8px; letter-spacing: -.005em;
-  }
-  .limited-mark {
-    font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--amber);
-    vertical-align: middle; margin-left: 8px; letter-spacing: .06em; font-weight: 500;
-    padding: 1px 6px; border: 1px solid rgba(166,115,27,.3); background: rgba(166,115,27,.08);
-  }
-  .entry-summary { font-size: 13px; color: var(--ink-2); line-height: 1.5; }
-
-  .entry-expand { display: none; }
-  .benefit {
-    font-family: 'Instrument Serif', serif; font-size: 17px; font-style: italic;
-    color: var(--accent); text-align: right; white-space: nowrap; padding-top: 2px;
-  }
-  .benefit small {
-    display: block; font-family: 'IBM Plex Mono', monospace; font-size: 9px;
-    font-style: normal; color: var(--ink-4); text-transform: uppercase; letter-spacing: .1em; margin-top: 2px;
-  }
-  .entry.locked .benefit { opacity: .55; }
-  .lock-tag {
-    font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--amber);
-    border: 1px solid var(--amber); padding: 1px 7px; letter-spacing: .08em;
-    background: var(--surface); white-space: nowrap;
-  }
-
-  .empty { text-align: center; padding: 70px 20px; color: var(--ink-3); }
-  .empty h3 {
-    font-family: 'Instrument Serif', serif; font-size: 22px; font-style: italic;
-    color: var(--ink-2); margin-bottom: 6px; font-weight: 400;
-  }
-  .empty p { font-size: 13px; color: var(--ink-4); }
-  .loading { text-align: center; padding: 60px; color: var(--ink-3); font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: .1em; }
-  .loading::after { content: '...'; animation: dots 1.4s infinite; }
-  @keyframes dots { 0%,20%{content:'.  ';} 40%{content:'.. ';} 60%,100%{content:'...';} }
-
-  /* Toast */
-  .toast {
-    position: fixed; bottom: 32px; left: 50%;
-    transform: translateX(-50%) translateY(16px);
-    background: var(--ink); color: var(--paper);
-    padding: 10px 22px; font-size: 13px; font-weight: 500;
-    opacity: 0; transition: all .3s cubic-bezier(.2,.7,.3,1);
-    z-index: 999; pointer-events: none;
-  }
-  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-
-  /* 页脚 */
-  footer { border-top: 1px solid var(--rule); padding: 20px 40px; text-align: center; background: var(--surface); }
-  .colophon {
-    max-width: 1160px; margin: 0 auto;
-    font-family: 'IBM Plex Mono', monospace; font-size: 10px;
-    color: var(--ink-4); letter-spacing: .08em; text-transform: uppercase; line-height: 1.8;
-  }
-  .colophon a { color: var(--ink-3); text-decoration: none; border-bottom: 1px solid var(--rule); }
-  .colophon a:hover { color: var(--accent); border-color: var(--accent); }
-
-  /* ============ 弹窗 ============ */
-  .modal-mask {
-    position: fixed; inset: 0; background: rgba(42,34,24,.5);
-    backdrop-filter: blur(4px); z-index: 200;
-    display: none; align-items: center; justify-content: center; padding: 20px;
-  }
-  .modal-mask.show { display: flex; animation: fadeIn .2s; }
-  .modal {
-    background: var(--surface); border: 1px solid var(--rule);
-    max-width: 420px; width: 100%; padding: 32px 32px 28px;
-    position: relative; box-shadow: 0 12px 48px rgba(42,34,24,.16);
-    max-height: 88vh; overflow-y: auto;
-  }
-  .modal-close {
-    position: absolute; top: 14px; right: 16px; background: none;
-    border: none; font-size: 22px; color: var(--ink-3); cursor: pointer; line-height: 1;
-  }
-  .modal-close:hover { color: var(--ink); }
-  .modal h3 { font-family: 'Instrument Serif', serif; font-size: 26px; font-weight: 400; margin-bottom: 4px; }
-  .modal h3 em { font-style: italic; color: var(--accent); }
-  .modal .modal-sub {
-    font-family: 'IBM Plex Mono', monospace; font-size: 11px;
-    color: var(--ink-3); margin-bottom: 20px; letter-spacing: .04em;
-  }
-  .field { margin-bottom: 14px; }
-  .field label {
-    display: block; font-family: 'IBM Plex Mono', monospace; font-size: 10px;
-    color: var(--ink-3); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 5px;
-  }
-  .field input, .field select, .field textarea {
-    width: 100%; font-family: 'IBM Plex Sans', sans-serif; font-size: 14px;
-    padding: 9px 12px; background: var(--surface-2);
-    border: 1px solid var(--rule); color: var(--ink);
-    border-radius: 0; outline: none; transition: border-color .15s;
-  }
-  .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); }
-  .field textarea { resize: vertical; min-height: 60px; }
-  .modal-btn {
-    font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; font-weight: 600;
-    padding: 11px; width: 100%; background: var(--accent); color: var(--surface);
-    border: none; cursor: pointer; margin-top: 4px; transition: background .15s;
-  }
-  .modal-btn:hover { background: #B04830; }
-  .modal-btn:disabled { opacity: .5; cursor: not-allowed; }
-  .modal-switch { text-align: center; margin-top: 14px; font-size: 12px; color: var(--ink-3); }
-  .modal-switch a { color: var(--accent); cursor: pointer; text-decoration: none; border-bottom: 1px solid var(--accent); }
-  .modal-err { color: var(--accent); font-size: 12px; margin-top: 8px; min-height: 16px; }
-  .modal-row { display: flex; gap: 10px; }
-  .modal-row .field { flex: 1; }
-
-  /* Key 互享（内嵌 Token 交换页 + 弹窗复用） */
-  .kp-tabs { display: flex; gap: 0; border-bottom: 1px solid var(--rule); margin: 4px 0 16px; }
-  .kp-tab {
-    flex: 1; padding: 9px 0; font-size: 12px; letter-spacing: .08em;
-    color: var(--ink-3); background: none; border: none; cursor: pointer;
-    border-bottom: 2px solid transparent; font-family: inherit;
-  }
-  .kp-tab.active { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
-  .kp-bar {
-    display: flex; align-items: center; justify-content: space-between;
-    background: var(--surface); border: 1px solid var(--rule);
-    padding: 10px 14px; margin-bottom: 14px;
-  }
-  .key-card { border: 1px solid var(--rule); padding: 12px 14px; margin-bottom: 10px; background: var(--surface); }
-  .key-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
-  .key-prov { font-size: 10px; letter-spacing: .1em; padding: 2px 8px; color: #fff; background: var(--ink-2); }
-  .key-prov.claude { background: #b25c2a; }
-  .key-prov.openai { background: #2a5c8c; }
-  .key-model { font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: var(--ink); }
-  .key-remain { margin-left: auto; font-size: 11px; color: var(--ink-3); }
-  .key-desc { font-size: 13px; color: var(--ink-2); line-height: 1.5; margin-bottom: 6px; }
-  .key-meta { font-size: 11px; color: var(--ink-3); margin-bottom: 8px; }
-  .key-actions { display: flex; gap: 8px; }
-  .review-btn {
-    font-family: 'IBM Plex Sans', sans-serif; font-size: 12px; font-weight: 500;
-    padding: 7px 16px; cursor: pointer; border: 1px solid var(--rule);
-    background: var(--surface); color: var(--ink);
-  }
-  .review-btn.approve { background: var(--moss); color: var(--surface); border-color: var(--moss); }
-  .review-btn.reject { background: transparent; color: var(--ink-3); }
-
-  @media (max-width: 860px) {
-    .layout { grid-template-columns: 1fr; padding: 0 20px; }
-    .sidebar {
-      position: static; max-height: none; border-right: none;
-      border-bottom: 1px solid var(--rule);
-      padding: 14px 0 10px; display: flex; gap: 4px; flex-wrap: wrap; align-items: center;
-    }
-    .side-label, .side-note { display: none; }
-    #navList { display: contents; }
-    .nav-item { width: auto; font-size: 15px; padding: 6px 12px; border: 1px solid var(--rule); background: var(--surface); }
-    .nav-item.on { background: var(--ink); color: var(--paper); }
-    .nav-item.on .idx { color: var(--paper); }
-    .content { padding: 16px 0 60px; }
-    .mast-inner { padding: 12px 20px; flex-wrap: wrap; }
-    .mast-brand { font-size: 24px; }
-    .mast-info { display: none; }
-    .entry-main { grid-template-columns: 28px 1fr; gap: 12px; padding: 13px 14px; }
-    .benefit { grid-column: 2; text-align: left; padding-top: 4px; }
-  }
-
-  @media (max-width: 480px) {
-    .layout { padding: 0 14px; }
-    .mast-inner { padding: 10px 14px; gap: 8px; }
-    .mast-brand { font-size: 20px; }
-    .mast-brand .zh { display: none; }
-    .content { padding: 12px 0 50px; }
-    .subtab { font-size: 12px; padding: 8px 12px 7px; }
-    .section-head { padding: 14px 0 6px; }
-    .section-head h2 { font-size: 22px; }
-    .entry-main { grid-template-columns: 1fr; gap: 0; padding: 12px 12px; }
-    .entry-num { display: none; }
-    .entry h3 { font-size: 18px; }
-    .entry-summary { font-size: 12.5px; }
-    .benefit { grid-column: 1; text-align: left; padding-top: 2px; }
-    .empty { padding: 46px 12px; }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
-  }
-</style>
-</head>
-<body>
-
-<header class="masthead">
-  <div class="mast-inner">
-    <div class="mast-brand">RHINO<em>LOOT</em><span class="zh">洞犀</span></div>
-    <div class="actions">
-      <button class="btn" id="notifBtn" onclick="openNotifications()" style="display:none;position:relative">通知<span id="notifDot" style="display:none;position:absolute;top:-4px;right:-4px;min-width:14px;height:14px;border-radius:7px;background:var(--accent);color:var(--surface);font-size:9px;line-height:14px;padding:0 3px;font-family:IBM Plex Mono,monospace"></span></button>
-      <button class="btn" id="submitBtn" onclick="location.href='/submit'">投稿</button>
-      <button class="btn btn-primary" id="authBtn" onclick="openAuth()">登录</button>
+/** 截止地平线：把在申条目按截止时间排成一条可拖动的时间轴。数据以 JSON 交给 site.ts 的 canvas 渲染。 */
+function deadlineHorizon(entries: Entry[], locale: Locale, now: number) {
+  const t = (zh: string, en: string) => wording(locale, zh, en);
+  const open = entries.filter(entry => entry.state !== 'ended');
+  if (!open.length) return '';
+  const day = 86_400_000;
+  const items = open.map(entry => {
+    const amount = entry.amount;
+    const sign = amount ? CURRENCY_SIGN[amount.currency] ?? `${amount.currency} ` : '';
+    return {
+      id: entry.row.id,
+      t: entry.row.title.slice(0, 80),
+      p: entry.row.platform,
+      k: categoryLabel(entry.row.main_cat, locale),
+      d: entry.deadline === null ? null : (entry.deadline - now) / day,
+      v: amount ? `${sign}${Number(amount.value).toLocaleString('en-US')}` : entry.value.slice(0, 40),
+      a: amount ? amount.value * (CURRENCY_CNY[amount.currency] ?? 1) : 0,
+      cash: amount?.kind === 'cash_prize',
+      nc: entry.needCard === false,
+      href: siteHref(`/content/${entry.row.id}`, locale),
+    };
+  });
+  const chip = (value: string, zh: string, en: string, pressed = false) =>
+    `<button class="hz-chip" type="button" data-hz="${value}" aria-pressed="${pressed}">${t(zh, en)}</button>`;
+  return `<div class="hz" id="hzWrap">
+    <div class="hz-top">
+      <span class="hz-cap"><b>${t('时间轴', 'Timeline')}</b><i></i><span>${t('今天 → +90 天', 'Today → +90 days')}</span><i></i><span id="hzCount">${open.length} ${t('条', 'items')}</span><i></i><span>${t('拖动 · ← → 切换', 'Drag · ← → to switch')}</span></span>
+      <div class="hz-filters" role="group" aria-label="${esc(t('高亮筛选', 'Highlight filter'))}">
+        ${chip('all', '全部', 'All', true)}${chip('soon', '七天内截止', 'Closing in 7 days')}${chip('cash', '有现金奖', 'Cash prizes')}${chip('noCard', '免绑卡', 'No card')}${chip('long', '长期有效', 'No deadline')}
+      </div>
     </div>
-  </div>
-</header>
-
-<div class="layout">
-  <nav class="sidebar" id="sidebar">
-    <div class="side-label">Sections</div>
-    <div id="navList"></div>
-    <div class="side-note">
-      洞犀 Rhinoloot<br>
-      <a href="/api/health">系统状态</a><br>
-      社区投稿 · 编辑审核
+    <div class="hz-stage" id="hzStage">
+      <canvas id="hz" role="img" aria-label="${esc(t('按截止时间排布的机会地平线', 'Opportunity horizon by deadline'))}"></canvas>
+      <aside class="hz-card" id="hzCard" aria-live="polite">
+        <div class="hz-card-top"><span class="hz-eta" id="hzEta"><i></i><span>—</span></span><span class="hz-kind" id="hzKind"></span></div>
+        <h3 id="hzTitle"></h3>
+        <div class="hz-card-meta"><span id="hzPlat"></span><b id="hzVal"></b></div>
+      </aside>
     </div>
-  </nav>
-  <main class="content">
-    <div class="subtabs" id="subtabs"></div>
-    <div class="section-head">
-      <h2 id="secTitle">活动 <em>概览</em></h2>
-      <span class="section-meta" id="secMeta">—</span>
+    <script type="application/json" id="hzData">${scriptJson(items)}</script>
+  </div>`;
+}
+
+/** 主视觉：行星地平线。静态服务端渲染，H1 留在 HTML 里；动效由 CSS + site.ts 的增强脚本接手。 */
+function hero(locale: Locale, entries: Entry[], now: number) {
+  const t = (zh: string, en: string) => wording(locale, zh, en);
+  const stats = heroStats(entries, now);
+  const searchLabel = t('搜索厂商、模型或赛事', 'Search providers, models or competitions');
+  const soonest = entries.filter(entry => entry.state === 'open' && entry.deadline !== null && entry.deadline >= now)
+    .sort((a, b) => (a.deadline ?? 0) - (b.deadline ?? 0)).slice(0, 14);
+  const tapeItem = (entry: Entry) => {
+    const deadline = entry.deadline as number;
+    const days = Math.ceil((deadline - now) / 86_400_000);
+    return `<li><time datetime="${esc(new Date(deadline).toISOString())}">${esc(dateLabel(deadline, locale, true))}</time>`
+      + `<span>${esc(entry.row.title.slice(0, 40))}</span>`
+      + `<em>${days <= 0 ? t('今天截止', 'Today') : t(`剩 ${days} 天`, `${days}d left`)}</em></li>`;
+  };
+  const tape = soonest.length ? `<div class="hero-tape">
+      <span class="hero-live"><i></i>${t('实时截止', 'LIVE')}</span>
+      <div class="hero-tape-track"><ul>${soonest.map(tapeItem).join('')}${soonest.map(tapeItem).join('')}</ul></div>
+    </div>` : '';
+  return `<section class="hero" id="top" aria-labelledby="hero-title">
+    <div class="hero-cover">
+      <div class="hero-sky" aria-hidden="true"><div class="hero-limb"><i class="hero-glow"></i><i class="hero-rim"></i><i class="hero-glint"></i><i class="hero-body"></i></div></div>
+      <div class="hero-inner">
+        <h1 class="hero-title" id="hero-title">${t('找到机会。', 'Find opportunities.')}<span class="grad">${t('看清条件。', 'Know the terms.')}</span></h1>
+        <p class="hero-sub">${t('AI 额度、开发者赛事、值得一试的工具，一次收齐。', 'AI credits, developer competitions and tools worth trying, in one place.')}</p>
+        <form class="hero-search" action="/browse" role="search">
+          ${locale === 'en' ? '<input type="hidden" name="lang" value="en">' : ''}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input name="q" maxlength="100" type="search" aria-label="${esc(searchLabel)}" placeholder="${esc(searchLabel)}">
+          <button class="hero-go" type="submit">${t('搜索', 'Search')}</button>
+        </form>
+        <div class="hero-stats">
+          <span><b data-count="${stats.open}">${stats.open}</b>${t('在申', 'open')}</span><i></i>
+          <span><b data-count="${stats.soon}">${stats.soon}</b>${t('七天内截止', 'close in 7 days')}</span><i></i>
+          <span><b data-count="${stats.cash}">${stats.cash}</b>${t('有现金奖', 'with cash prizes')}</span>
+        </div>
+      </div>
     </div>
-    <div id="list"><div class="loading">载入中</div></div>
-  </main>
-</div>
+    ${deadlineHorizon(entries, locale, now)}
+    ${tape}
+  </section>`;
+}
 
-<footer>
-  <div class="colophon">
-    洞犀 Rhinoloot · 社区投稿 · 编辑审核 · 编辑部出品<br>
-    <a href="/api/health">系统状态</a> · Powered by Cloudflare
-  </div>
-</footer>
+function latestUpdates(entries: Entry[], locale: Locale): TimelineEntry[] {
+  const t = (zh: string, en: string) => wording(locale, zh, en);
+  const recent = entries.filter(entry => entry.updated > 0 && !entry.sponsor).sort((a, b) => b.updated - a.updated || b.row.id - a.row.id).slice(0, 8);
+  return recent.map(entry => ({
+    id: entry.row.id, title: entry.row.title, date: new Date(entry.updated).toISOString(), platform: entry.row.platform,
+    kind: entry.row.main_cat, category: categoryLabel(entry.row.main_cat, locale), href: siteHref(`/content/${entry.row.id}`, locale),
+    label: entry.updated - entry.published > 60_000 ? t('条目更新', 'Updated') : t('新增收录', 'New'),
+    value: entry.value.slice(0, 100), cover: entry.cover ?? previewCoverPath(entry.row),
+  }));
+}
 
-<div class="toast" id="toast"></div>
+/** 最近有变化：唯一的变化流入口。带封面缩略图的两列列表，不再另开一条横向时间线。 */
+function updateDigest(events: TimelineEntry[], locale: Locale) {
+  if (!events.length) return '';
+  const t = (zh: string, en: string) => wording(locale, zh, en);
+  const row = (event: TimelineEntry) => {
+    const tone = categoryTone[event.kind] ?? categoryTone.api;
+    return `<li><a href="${esc(event.href)}">
+      <span class="changes-thumb" style="background:${esc(tone.tile)}"><i>${esc(event.category)}</i>${event.cover ? `<img src="${esc(event.cover)}" alt="" width="112" height="72" decoding="async" referrerpolicy="no-referrer" onerror="this.hidden=true">` : ''}</span>
+      <span class="changes-body">
+        <span class="changes-meta"><time datetime="${esc(event.date)}">${dateLabel(Date.parse(event.date), locale, true)}</time><em>${esc(event.label)}</em></span>
+        <strong>${esc(event.title)}</strong>
+        <small>${esc(event.platform)} · ${esc(event.category)}</small>
+      </span>
+    </a></li>`;
+  };
+  return `<section class="changes" id="updates" aria-labelledby="changes-title">
+    <div class="section-heading"><h2 id="changes-title">${t('最近有变化', 'Latest changes')}</h2>
+      <a class="link" href="${esc(siteHref('/browse?sort=updated&state=all', locale))}">${t('全部更新', 'All updates')} →</a></div>
+    <ul class="changes-list">${events.slice(0, 6).map(row).join('')}</ul>
+  </section>`;
+}
 
-<div class="modal-mask" id="modalMask" onclick="if(event.target===this)closeModal()">
-  <div class="modal" id="modalBox">
-    <button class="modal-close" onclick="closeModal()">×</button>
-    <div id="modalBody"></div>
-  </div>
-</div>
+/** 截止雷达：按"多久之后截止"分组，让"还剩多少时间"一眼可见。 */
+function deadlineRadar(entries: Entry[], locale: Locale, now: number) {
+  const t = (zh: string, en: string) => wording(locale, zh, en);
+  const day = 86_400_000;
+  const open = entries.filter(entry => entry.state === 'open' && entry.deadline !== null && entry.deadline >= now)
+    .sort((a, b) => (a.deadline ?? 0) - (b.deadline ?? 0));
+  const bucket = (from: number, to: number) => open.filter(entry => {
+    const left = (entry.deadline as number) - now;
+    return left > from * day && left <= to * day;
+  });
+  const groups = [
+    { name: t('三天内', 'In 3 days'), hint: t('马上截止', 'Closing now'), list: bucket(-Infinity, 3) },
+    { name: t('七天内', 'In 7 days'), hint: t('本周内', 'This week'), list: bucket(3, 7) },
+    { name: t('十四天内', 'In 14 days'), hint: t('两周内', 'Within two weeks'), list: bucket(7, 14) },
+    { name: t('三十天内', 'In 30 days'), hint: t('本月内', 'This month'), list: bucket(14, 30) },
+  ].filter(group => group.list.length);
+  if (!groups.length) return '';
+  const row = (entry: Entry) => {
+    const days = Math.ceil(((entry.deadline as number) - now) / day);
+    const left = days <= 0 ? t('今天截止', 'Today') : t(`剩 ${days} 天`, `${days}d left`);
+    return `<li class="radar-row"><a href="${esc(siteHref(`/content/${entry.row.id}`, locale))}">
+      <span class="radar-name">${esc(entry.row.title)}</span>
+      <span class="radar-meta">${esc(entry.row.platform)} · ${esc(dateLabel(entry.deadline, locale, true))}</span>
+      <span class="radar-left${days <= 3 ? ' urgent' : days <= 7 ? ' soon' : ''}">${esc(left)}</span>
+    </a></li>`;
+  };
+  return `<section class="radar" id="deadlines" aria-labelledby="radar-title">
+    <div class="section-heading"><h2 id="radar-title">${t('截止雷达', 'Deadline radar')}</h2>
+      <a class="link" href="${esc(siteHref('/browse?within=30&state=open&sort=deadline', locale))}">${t('按截止时间浏览', 'Browse by deadline')} →</a></div>
+    <div class="radar-groups">${groups.map(group => `<div class="radar-group">
+      <h3><b>${esc(group.name)}</b><small>${esc(group.hint)} · ${group.list.length}</small></h3>
+      <ul>${group.list.slice(0, 6).map(row).join('')}</ul>
+    </div>`).join('')}</div>
+  </section>`;
+}
 
-<script>
-  const API = window.location.origin;
+function sponsorBlock(entries: Entry[], locale: Locale) {
+  const item = entries.filter(entry => entry.sponsor && entry.state !== 'ended').sort((a, b) => b.published - a.published)[0];
+  if (!item) return '';
+  return `<aside class="sponsor-panel"><a href="${esc(siteHref(`/content/${item.row.id}`, locale))}" >
+    <span><span class="badge badge-sponsor">${wording(locale, '赞助内容', 'Sponsored')}</span> <strong>${esc(item.row.title)}</strong></span><small>${esc(item.sponsor)} ↗</small>
+  </a></aside>`;
+}
 
-  // ===== 类目体系（与后端 TAXONOMY 对应）=====
-  const NAV = [
-    { key:'events', idx:'Ⅰ', label:'活动概览', subs:[
-      {v:'hackathon', label:'黑客松'},
-      {v:'contest', label:'创赛'},
-      {v:'algorithm', label:'算法赛事'},
-      {v:'aigc', label:'AIGC 赛事'},
-      {v:'other', label:'其他'}
-    ]},
-    { key:'products', idx:'Ⅱ', label:'产品推荐', subs:[
-      {v:'featured', label:'精品推荐'},
-      {v:'hot', label:'热门工具'}
-    ]},
-    { key:'api', idx:'Ⅲ', label:'API 福利', subs:[
-      {v:'long', label:'长期福利'},
-      {v:'short', label:'短期活动'},
-      {v:'exchange', label:'Token 交换'}
-    ]},
-    { key:'news', idx:'Ⅳ', label:'AI 资讯', subs:[
-      {v:'release', label:'模型发布'},
-      {v:'industry', label:'行业动态'}
-    ]},
-    { key:'cases', idx:'Ⅴ', label:'AI 实践案例', subs:[
-      {v:'practice', label:'实战案例'},
-      {v:'tutorial', label:'教程指南'}
-    ]}
-  ];
-  const MAIN_MAP = {}; NAV.forEach(n => MAIN_MAP[n.key] = n);
-  const SUB_LABEL = {}; NAV.forEach(n => n.subs.forEach(s => { if (s.v!=='exchange') SUB_LABEL[s.v] = s.label; }));
+function catalogFilters(locale: Locale, entries: Entry[], filters: Filters, showKeyword: boolean): CatalogFilterProps {
+  const visibleEntries = filters.state === 'all' || filters.state === 'ended' ? entries : entries.filter(entry => entry.state !== 'ended');
+  const availableAudiences = new Set(visibleEntries.flatMap(entry => entry.audiences));
+  if (filters.audience) availableAudiences.add(filters.audience);
+  const availableCurrencies = new Set(visibleEntries.map(entry => entry.amount?.currency));
+  if (filters.currency) availableCurrencies.add(filters.currency);
+  return {
+    locale, values: filters, showKeyword, subcategories: filters.kind ? subcategories(filters.kind).map(([value, names]) => ({ value, label: names[locale === 'en' ? 1 : 0] })) : [],
+    audiences: [...availableAudiences].sort().map(value => ({ value, label: benefitAudiences[value][locale === 'en' ? 1 : 0] })),
+    currencies: currencies.filter(code => availableCurrencies.has(code)),
+  };
+}
 
-  let currentMain = 'events';
-  let currentSub = 'hackathon';
-  let allMainRows = [];   // 当前主类下的全部条目（客户端按子类过滤）
-  let tagFilter = '';     // API 板块福利筛选：''|送 Token|免费额度|无需绑卡|限时
-  const TAG_LABEL_MAP = { '送 Token': '🎁 送 Token', '免费额度': '🆓 免费额度', '无需绑卡': '🚫 无需绑卡', '限时': '⏳ 短期活动' };
-  let keyPoolTab = 'pool';
+function listingCard(entry: Entry, locale: Locale, now = Date.now()): CatalogCard {
+  const { row } = entry;
+  const t = (zh: string, en: string) => wording(locale, zh, en);
+  const deadline = dateLabel(entry.deadline, locale, true);
+  const opportunity = row.main_cat === 'api' || row.main_cat === 'events';
+  return {
+    id: row.id, title: row.title, platform: row.platform, kind: row.main_cat, category: subLabel(row.main_cat, row.sub_cat, locale),
+    summary: entry.summary.slice(0, 185) + (entry.summary.length > 185 ? '…' : ''), state: entry.state, status: stateLabel(entry.state, locale),
+    value: opportunity ? entry.value.slice(0, 72) + (entry.value.length > 72 ? '…' : '') : '',
+    date: deadline && opportunity ? t(`截止 ${deadline}`, `Closes ${deadline}`)
+      : entry.locked ? t('登录后领取', 'Sign in to claim') : dateLabel(entry.published, locale, true),
+    daysLeft: opportunity && entry.deadline !== null && entry.deadline >= now ? Math.ceil((entry.deadline - now) / 86_400_000) : null,
+    href: siteHref(`/content/${row.id}`, locale), cover: entry.cover ?? previewCoverPath(row),
+    tags: [entry.knownNonCash ? t('非现金奖', 'Non-cash prize') : '',
+      entry.needCard === false && row.main_cat === 'api' ? t('免绑卡', 'No card') : '',
+      ...entry.audiences.filter(value => value !== 'new').map(value => benefitAudiences[value][locale === 'en' ? 1 : 0]),
+      entry.sponsor ? t('赞助', 'Sponsored') : ''].filter(Boolean),
+  };
+}
 
-  // ===== 登录态 =====
-  let currentUser = null;
-  function getToken() { return localStorage.getItem('apifree_token'); }
-  function authHeaders() {
-    const t = getToken();
-    return t ? { 'Authorization': 'Bearer ' + t, 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json' };
-  }
-  async function checkLogin() {
-    const t = getToken();
-    if (!t) { updateAuthUI(); return; }
-    try {
-      const r = await fetch(API + '/api/auth/me', { headers: authHeaders() }).then(r=>r.json());
-      if (r.success) currentUser = r.user;
-      else { localStorage.removeItem('apifree_token'); currentUser = null; }
-    } catch(e) {}
-    updateAuthUI();
-  }
-  function updateAuthUI() {
-    const btn = document.getElementById('authBtn');
-    const nb = document.getElementById('notifBtn');
-    if (currentUser) { btn.textContent = currentUser.username; btn.onclick = openProfile; nb.style.display = ''; loadNotifBadge(); }
-    else { btn.textContent = '登录'; btn.onclick = openAuth; nb.style.display = 'none'; document.getElementById('notifDot').style.display = 'none'; }
-  }
+function renderArchive(cards: CatalogCard[], locale: Locale) {
+  const t = (zh: string, en: string) => wording(locale, zh, en);
+  const action = t('看详情', 'View details');
+  const countdown = (days: number) => days <= 0 ? t('今天截止', 'Today') : t(`剩 ${days} 天`, `${days}d left`);
+  return `<ul class="listing-grid">${cards.map(card => `<li><article class="listing-card">
+    <div class="listing-top"><span class="listing-tile" style="background:${esc((categoryTone[card.kind] ?? categoryTone.api).tile)}"></span>
+      <span class="listing-cat">${esc(card.category)}</span><span class="badge badge-${esc(card.state)}">${esc(card.status)}</span></div>
+    <h3 class="listing-title">${esc(card.title)}</h3>
+    <p class="listing-provider">${esc(card.platform)}</p>
+    ${card.value ? `<p class="listing-value"><b>${esc(card.value)}</b></p>` : `<p class="listing-summary">${esc(card.summary)}</p>`}
+    <div class="listing-media" style="background:${esc((categoryTone[card.kind] ?? categoryTone.api).tile)}"><span class="listing-media-fallback" aria-hidden="true"><b>${esc(card.category)}</b></span>${card.cover ? `<img class="listing-cover" src="${esc(card.cover)}" alt="" decoding="async" referrerpolicy="no-referrer" onerror="this.hidden=true">` : ''}</div>
+    ${card.tags.length ? `<ul class="listing-tags">${card.tags.map(tag => `<li>${esc(tag)}</li>`).join('')}</ul>` : ''}
+    <div class="listing-foot"><span class="listing-dl">${esc(card.date)}${card.daysLeft !== null ? `<em${card.daysLeft <= 3 ? ' class="urgent"' : ''}>${esc(countdown(card.daysLeft))}</em>` : ''}</span>
+    <a class="listing-go" href="${esc(card.href)}" aria-label="${esc(`${action} · ${card.title}`)}">${action} ↗</a></div>
+  </article></li>`).join('')}</ul>`;
+}
 
-  // ===== 站内通知 =====
-  async function loadNotifBadge() {
-    if (!getToken()) return;
-    try {
-      const r = await fetch(API + '/api/notifications', { headers: authHeaders() }).then(r=>r.json());
-      let total = (r.success && r.unread) ? r.unread : 0;
-      // 管理员：徽章合并待审投稿数
-      if (currentUser && currentUser.is_admin) {
-        try {
-          const p = await fetch(API + '/api/admin/pending', { headers: authHeaders() }).then(r=>r.json());
-          if (p.success) total += p.data.length;
-        } catch(e) {}
-      }
-      const dot = document.getElementById('notifDot');
-      if (total > 0) { dot.textContent = total > 99 ? '99+' : total; dot.style.display = ''; }
-      else dot.style.display = 'none';
-    } catch(e) {}
-  }
-  // ===== 通知面板内嵌审核信箱（管理员） =====
-  let RV_DATA = {};  // id -> pending activity（供审核操作取分类）
-  const RV_CAT = { events:'活动概览', products:'产品推荐', api:'API 福利', news:'AI 资讯', cases:'AI 实践案例' };
-  function rvBoxHtml(list) {
-    if (!list.length) {
-      return '<div style="padding:10px 4px;border-bottom:2px solid var(--rule);font-size:12px;color:var(--ink-3)">审核信箱 · 暂无待审投稿</div>';
-    }
-    return '<div style="border:2px solid var(--rule);margin-bottom:14px">' +
-      '<div style="padding:10px 12px;background:var(--surface-2);font-size:13px;font-weight:600;border-bottom:2px solid var(--rule)">审核信箱 · 待审 ' + list.length + ' 条</div>' +
-      list.map(a => {
-        RV_DATA[a.id] = a;
-        return '<div style="padding:12px;border-bottom:1px solid var(--rule-soft)" id="rvItem' + a.id + '">' +
-          '<div style="font-size:13px;font-weight:600">' + escapeHtml(a.title) + '</div>' +
-          '<div style="font-size:11px;color:var(--ink-3);margin:3px 0 7px">@' + escapeHtml(a.submitter_name || '匿名') + ' · ' + (RV_CAT[a.main_cat] || a.main_cat || '未分类') + '</div>' +
-          '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
-            '<button class="btn" style="background:var(--moss);color:#fff;border-color:var(--moss);padding:4px 12px;font-size:12px" onclick="rvApprove(' + a.id + ')">录用</button>' +
-            '<button class="btn" style="padding:4px 12px;font-size:12px" onclick="rvRejectToggle(' + a.id + ')">驳回</button>' +
-            '<button class="btn" style="padding:4px 12px;font-size:12px;color:var(--accent);border-color:var(--accent)" onclick="rvDelete(' + a.id + ')">删除</button>' +
-          '</div>' +
-          '<div id="rvRej' + a.id + '" style="display:none;margin-top:8px">' +
-            '<textarea id="rvReason' + a.id + '" placeholder="驳回原因（必填，将通知投稿者）" style="width:100%;min-height:44px;font-size:12px;padding:6px;border:1px solid var(--accent);background:var(--surface-2);color:var(--ink);resize:vertical"></textarea>' +
-            '<button class="btn" style="margin-top:6px;padding:4px 12px;font-size:12px;background:var(--accent);color:var(--surface);border-color:var(--accent)" onclick="rvReject(' + a.id + ')">确认驳回并通知</button>' +
-          '</div>' +
-        '</div>';
-      }).join('') + '</div>';
-  }
-  function rvRemove(id) {
-    const el = document.getElementById('rvItem' + id);
-    if (el) { el.style.opacity = '.3'; setTimeout(() => el.remove(), 400); }
-    const rest = document.querySelectorAll('#notifList [id^="rvItem"]');
-    setTimeout(() => {
-      if (rest.length === 0) {
-        const head = document.querySelector('#notifList [style*="border:2px solid var(--rule)"]');
-        if (head) head.innerHTML = '<div style="padding:10px 12px;background:var(--surface-2);font-size:13px;font-weight:600">审核信箱 · 暂无待审投稿</div>';
-      }
-    }, 500);
-    loadNotifBadge();
-  }
-  async function rvApprove(id) {
-    const a = RV_DATA[id] || {};
-    try {
-      const r = await fetch(API + '/api/admin/review', {
-        method: 'POST', headers: authHeaders(),
-        body: JSON.stringify({ activity_id: id, action: 'approve', main_cat: a.main_cat || 'events', sub_cat: a.sub_cat || 'other' })
-      }).then(r=>r.json());
-      if (r.success) { toast(r.message); rvRemove(id); render(); }
-      else { toast(r.error || '操作失败'); }
-    } catch(e) { toast('网络错误'); }
-  }
-  function rvRejectToggle(id) {
-    const box = document.getElementById('rvRej' + id);
-    if (box) box.style.display = box.style.display === 'none' ? 'block' : 'none';
-  }
-  async function rvReject(id) {
-    const reason = (document.getElementById('rvReason' + id) || {}).value || '';
-    if (!reason.trim()) { toast('驳回必须填写原因'); return; }
-    try {
-      const r = await fetch(API + '/api/admin/review', {
-        method: 'POST', headers: authHeaders(),
-        body: JSON.stringify({ activity_id: id, action: 'reject', reason: reason.trim() })
-      }).then(r=>r.json());
-      if (r.success) { toast(r.message); rvRemove(id); }
-      else { toast(r.error || '操作失败'); }
-    } catch(e) { toast('网络错误'); }
-  }
-  async function rvDelete(id) {
-    const a = RV_DATA[id] || {};
-    if (!confirm('确认删除《' + (a.title || '') + '》？删除后不可恢复，将通知投稿者。')) return;
-    try {
-      const r = await fetch(API + '/api/admin/delete', {
-        method: 'POST', headers: authHeaders(),
-        body: JSON.stringify({ activity_id: id })
-      }).then(r=>r.json());
-      if (r.success) { toast(r.message); rvRemove(id); }
-      else { toast(r.error || '删除失败'); }
-    } catch(e) { toast('网络错误'); }
-  }
+export function catalogView(url: URL, entries: Entry[], now = Date.now()): CatalogView {
+  const locale = getLocale(url);
+  const t = (zh: string, en: string) => wording(locale, zh, en);
+  const landing = url.pathname !== '/browse';
+  const filters = readFilters(url.searchParams);
+  const selected = filterIssue(filters) ? [] : selectEntries(entries, filters, now);
+  const pageSize = landing ? 6 : PAGE_SIZE;
+  const pageCount = Math.max(1, Math.ceil(selected.length / pageSize));
+  const page = landing ? 1 : Math.min(pageCount, filters.page);
+  const description = filters.kind === 'api' ? t('可用额度、使用限制与领取指引。', 'Available credits, usage limits, and claim instructions.')
+    : filters.kind === 'events' ? t('查看奖金、参与资格和报名截止。', 'Browse prizes, eligibility, and registration deadlines.')
+    : filters.kind === 'news' ? t('模型和产品发布、与开发者相关的行业变化。', 'Model releases, product launches, and industry changes that matter to developers.')
+    : filters.kind === 'products' ? t('从实际用途出发挑选的开发者工具。', 'Developer tools with a concrete use case.') : '';
+  return {
+    href: url.pathname + url.search, languageHref: siteHref(url.pathname + url.search, locale === 'en' ? 'zh' : 'en'),
+    locale, landing, title: filters.kind ? categoryLabel(filters.kind, locale) : t('机会档案', 'Opportunity archive'), description,
+    exchangeHref: filters.kind === 'api' ? siteHref('/exchange', locale) : '',
+    active: filters.kind ?? 'all',
+    tabs: [{ value: 'all', label: t('全部', 'All'), href: kindLink(undefined, locale) }, ...kinds.map(kind => ({
+      value: kind, label: categoryLabel(kind, locale), href: kindLink(kind, locale),
+    }))],
+    filters: catalogFilters(locale, entries, filters, !landing),
+    cards: selected.slice((page - 1) * pageSize, page * pageSize).map(entry => listingCard(entry, locale, now)), count: selected.length,
+    botHref: withFilters(url, '/bot'),
+    resetHref: kindLink(filters.kind, locale), page, pageCount,
+    previousHref: page > 1 ? withFilters(url, '/browse', { page: String(page - 1) }) : '',
+    nextHref: page < pageCount ? withFilters(url, '/browse', landing ? {} : { page: String(page + 1) }) : '',
+  };
+}
 
-  async function openNotifications() {
-    if (!currentUser) { openAuth(); return; }
-    openModal('<h3>站内<em>通知</em></h3><div class="modal-sub">审核信箱与系统消息</div><div id="notifList"><div style="padding:20px;color:var(--ink-3);font-size:13px;text-align:center">载入中…</div></div>' +
-      '<button class="modal-btn" style="background:var(--ink-3);margin-top:14px" onclick="markAllRead()">全部标记已读</button>');
-    try {
-      // 管理员：内嵌审核信箱（可直接录用/驳回/删除）
-      let reviewBox = '';
-      if (currentUser && currentUser.is_admin) {
-        try {
-          const p = await fetch(API + '/api/admin/pending', { headers: authHeaders() }).then(r=>r.json());
-          if (p.success) reviewBox = rvBoxHtml(p.data || []);
-        } catch(e) {}
-      }
-      const r = await fetch(API + '/api/notifications', { headers: authHeaders() }).then(r=>r.json());
-      const box = document.getElementById('notifList');
-      if (!r.success || r.data.length === 0) {
-        box.innerHTML = reviewBox + '<div style="padding:20px;color:var(--ink-3);font-size:13px;text-align:center">暂无通知</div>';
-        return;
-      }
-      box.innerHTML = reviewBox + r.data.map(n =>
-        '<div style="padding:12px 4px;border-bottom:1px solid var(--rule-soft);' + (n.is_read ? 'opacity:.55;' : '') + '">' +
-          '<div style="font-size:13px;font-weight:500">' + escapeHtml(n.title) + (n.is_read ? '' : ' <span style="color:var(--accent);font-size:10px">●</span>') + '</div>' +
-          (n.body ? '<div style="font-size:12px;color:var(--ink-2);margin-top:3px">' + escapeHtml(n.body) + '</div>' : '') +
-          '<div style="font-size:10px;color:var(--ink-4);margin-top:4px;font-family:IBM Plex Mono,monospace">' + new Date(n.created_at.replace(' ','T') + 'Z').toLocaleString('zh-CN') +
-          (n.link ? ' · <a href="' + n.link + '" style="color:var(--accent)">查看 ↗</a>' : '') + '</div>' +
-        '</div>'
-      ).join('');
-      loadNotifBadge();
-    } catch(e) {
-      document.getElementById('notifList').innerHTML = '<div style="padding:20px;color:var(--ink-3)">加载失败</div>';
-    }
-  }
-  async function markAllRead() {
-    try {
-      await fetch(API + '/api/notifications/read', { method:'POST', headers: authHeaders(), body: JSON.stringify({}) });
-      loadNotifBadge();
-      closeModal();
-      toast('已全部标记已读');
-    } catch(e) { toast('网络错误'); }
-  }
+function catalogMarkup(view: CatalogView) {
+  const t = (zh: string, en: string) => wording(view.locale, zh, en);
+  const h = view.landing ? 'h2' : 'h1';
+  const tabLabel = t('档案类型', 'Listing categories');
+  return `<section class="browse" id="browse" aria-labelledby="browse-title">
+      <div class="browse-head">
+        <div><${h} id="browse-title">${esc(view.title)}</${h}>${view.description ? `<p class="muted">${esc(view.description)}</p>` : ''}</div>
+        ${view.exchangeHref ? `<a class="btn" href="${esc(view.exchangeHref)}" data-track="exchange">${t('Token 交换', 'Token exchange')} ↗</a>` : ''}
+      </div>
+      <nav class="catalog-tabs-links" aria-label="${tabLabel}">
+        ${view.tabs.map(tab => `<a href="${esc(tab.href)}"${view.active === tab.value ? ' aria-current="page"' : ''}>${esc(tab.label)}</a>`).join('')}
+      </nav>
+      <div class="results-line"><span>${t(`${view.count} 条档案`, `${view.count} ${view.count === 1 ? 'listing' : 'listings'}`)}</span>
+        <div class="results-actions"><a class="link" href="${esc(view.botHref)}">${t('交给 Bot', 'Send to a bot')} ↗</a></div>
+      </div>
+      ${view.cards.length ? renderArchive(view.cards, view.locale) : `<div class="empty">
+        <h3>${t('没有匹配的档案', 'No matching listings')}</h3><p>${t('试试调整筛选条件，或查看其他分类。', 'Change the filters or browse another category.')}</p>
+        <a class="btn" href="${esc(view.resetHref)}">${t('重置筛选', 'Reset filters')}</a></div>`}
+      ${view.landing && view.nextHref ? `<div class="pagination"><a class="btn" href="${esc(view.nextHref)}">${t('浏览全部档案', 'Browse all listings')} →</a></div>` : ''}
+      ${!view.landing && view.pageCount > 1 ? `<nav class="pagination" aria-label="${t('分页', 'Pagination')}">
+        ${view.previousHref ? `<a class="btn" href="${esc(view.previousHref)}">← ${t('上一页', 'Previous')}</a>` : ''}
+        <span class="mono">${view.page} / ${view.pageCount}</span>
+        ${view.nextHref ? `<a class="btn" href="${esc(view.nextHref)}">${t('下一页', 'Next')} →</a>` : ''}
+      </nav>` : ''}
+    </section>`;
+}
 
-  // ===== 弹窗 =====
-  function openModal(html) {
-    document.getElementById('modalBody').innerHTML = html;
-    document.getElementById('modalMask').classList.add('show');
-  }
-  function closeModal() { document.getElementById('modalMask').classList.remove('show'); }
+export function getHomePage(url: URL, entries: Entry[], now = Date.now()) {
+  const view = catalogView(url, entries, now);
+  const { landing, locale } = view;
+  const t = (zh: string, en: string) => wording(locale, zh, en);
+  const browse = renderWidget('catalog', view, catalogMarkup(view));
+  const events = landing ? latestUpdates(entries, locale) : [];
+  const body = landing ? `${hero(locale, entries, now)}
+  <div class="wrap">
+    ${sponsorBlock(entries, locale)}${browse}
+    ${deadlineRadar(entries, locale, now)}
+    ${updateDigest(events, locale)}
+  </div>` : `<div class="wrap">${browse}</div>`;
+  return renderSitePage({ url, title: landing ? t('AI 福利与赛事', 'AI benefits and competitions') : view.title,
+    description: t('查找 AI API 福利、赛事、产品和科技资讯，核对参与条件与官方入口。', 'Find AI API benefits, competitions, tools, and tech news with clear eligibility and official links.'),
+    body, kind: view.filters.values.kind, canonical: landing ? '/' : kindLink(view.filters.values.kind, 'zh'), overHero: landing,
+    head: !landing && [...url.searchParams].some(([key, value]) => value && !['lang', 'kind'].includes(key)) ? '<meta name="robots" content="noindex,follow">' : '' });
+}
 
-  function openAuth() {
-    openModal('<h3>欢迎<em>回来</em></h3><div class="modal-sub">登录后可查看短期活动、投稿</div>' +
-      '<div class="field"><label>邮箱</label><input type="email" id="loginEmail" placeholder="you@example.com"></div>' +
-      '<div class="field"><label>密码</label><input type="password" id="loginPw" placeholder="至少 6 位"></div>' +
-      '<div class="modal-err" id="loginErr"></div>' +
-      '<button class="modal-btn" onclick="doLogin()">登录</button>' +
-      '<div class="modal-switch">还没有账号？<a onclick="openRegister()">注册</a></div>');
-  }
-  function openRegister() {
-    openModal('<h3>加入<em>洞犀</em></h3><div class="modal-sub">注册即可查看短期活动、投稿福利</div>' +
-      '<div class="field"><label>用户名</label><input id="regName" placeholder="你的昵称"></div>' +
-      '<div class="field"><label>邮箱</label><input type="email" id="regEmail" placeholder="you@example.com"></div>' +
-      '<div class="field"><label>密码</label><input type="password" id="regPw" placeholder="至少 6 位"></div>' +
-      '<div class="modal-err" id="regErr"></div>' +
-      '<button class="modal-btn" onclick="doRegister()">注册</button>' +
-      '<div class="modal-switch">已有账号？<a onclick="openAuth()">登录</a></div>');
-  }
-  async function doLogin() {
-    const email = document.getElementById('loginEmail').value.trim();
-    const pw = document.getElementById('loginPw').value;
-    const err = document.getElementById('loginErr');
-    err.textContent = '';
-    try {
-      const r = await fetch(API + '/api/auth/login', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password: pw })
-      }).then(r=>r.json());
-      if (r.success) {
-        localStorage.setItem('apifree_token', r.token);
-        currentUser = r.user;
-        closeModal(); updateAuthUI(); render();
-        toast('登录成功');
-      } else { err.textContent = r.error || '登录失败'; }
-    } catch(e) { err.textContent = '网络错误'; }
-  }
-  async function doRegister() {
-    const username = document.getElementById('regName').value.trim();
-    const email = document.getElementById('regEmail').value.trim();
-    const pw = document.getElementById('regPw').value;
-    const err = document.getElementById('regErr');
-    err.textContent = '';
-    try {
-      const r = await fetch(API + '/api/auth/register', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, email, password: pw })
-      }).then(r=>r.json());
-      if (r.success) {
-        localStorage.setItem('apifree_token', r.token);
-        currentUser = r.user;
-        closeModal(); updateAuthUI(); render();
-        toast(r.user.admin_level === 2 ? '注册成功，你是超级管理员' : '注册成功');
-      } else { err.textContent = r.error || '注册失败'; }
-    } catch(e) { err.textContent = '网络错误'; }
-  }
-  function roleLabel(u) {
-    if (u.admin_level === 2) return '超级管理员';
-    if (u.admin_level === 1 || u.is_admin) return '管理员';
-    return '普通用户';
-  }
-  function openProfile() {
-    const credits = currentUser.credits ?? 0;
-    // 与后端一致：UTC 日期判断今日是否已签到
-    const today = new Date().toISOString().slice(0, 10);
-    const checkedIn = currentUser.last_checkin === today;
-    const checkinBtn = checkedIn
-      ? '<button class="modal-btn" style="padding:8px 16px;width:auto;background:var(--rule);color:var(--ink-4);cursor:not-allowed" disabled>今日已签到 ✓</button>'
-      : '<button class="modal-btn" style="padding:8px 16px;width:auto" onclick="doCheckin()">每日签到 +10</button>';
-    openModal('<h3>个人<em>中心</em></h3><div class="modal-sub">@' + escapeHtml(currentUser.username) + '</div>' +
-      '<div style="font-size:13px;color:var(--ink-2);line-height:1.9;margin-bottom:8px">' +
-        '邮箱：' + escapeHtml(currentUser.email) + '<br>' +
-        '投稿数：' + (currentUser.submission_count||0) + '<br>' +
-        '身份：' + roleLabel(currentUser) +
-      '</div>' +
-      '<div class="kp-bar">' +
-        '<div><div style="font-size:11px;color:var(--ink-3);letter-spacing:.1em">我的积分</div>' +
-        '<div style="font-size:26px;font-weight:700;color:var(--moss);font-family:IBM Plex Mono,monospace">' + credits + '</div></div>' +
-        checkinBtn +
-      '</div>' +
-      '<div style="font-size:11px;color:var(--ink-3);line-height:1.7;margin-bottom:14px">' +
-        '积分获取：注册送 100 · 签到 +10/天 · 投稿录用 +50 · 分享有效 Key +20<br>' +
-        '积分用途：在「API 福利 → Token 交换」领取他人分享的 Key' +
-      '</div>' +
-      ((currentUser.is_admin) ? '<a href="/admin" target="_blank" style="display:block;text-align:center;font-size:13px;color:var(--accent);margin-bottom:10px;border:1px solid var(--accent);padding:10px">进入管理后台</a>' : '') +
-      '<button class="modal-btn" style="background:var(--ink-3)" onclick="doLogout()">退出登录</button>');
-  }
-  async function doCheckin() {
-    try {
-      const r = await fetch(API + '/api/auth/checkin', { method: 'POST', headers: authHeaders() }).then(r=>r.json());
-      if (r.ok) { currentUser.credits = r.credits; currentUser.last_checkin = new Date().toISOString().slice(0, 10); toast(r.message); openProfile(); }
-      else { currentUser.last_checkin = new Date().toISOString().slice(0, 10); toast(r.message || '签到失败'); openProfile(); }
-    } catch(e) { toast('网络错误'); }
-  }
-  function doLogout() {
-    localStorage.removeItem('apifree_token');
-    currentUser = null;
-    closeModal(); updateAuthUI(); render();
-    toast('已退出');
-  }
+export function codePanel(title: string, code: string, locale: Locale) {
+  return renderWidget('code', { locale, title, code }, `<figure class="code-static"><figcaption>${esc(title)}</figcaption><pre>${esc(code)}</pre></figure>`);
+}
 
-  // ===== 导航渲染 =====
-  function renderNav() {
-    document.getElementById('navList').innerHTML = NAV.map(n =>
-      '<button class="nav-item' + (currentMain===n.key?' on':'') + '" onclick="switchMain(&#39;' + n.key + '&#39;)">' +
-        '<span class="idx">' + n.idx + '</span>' + n.label + '<span class="cnt" id="navcnt-' + n.key + '"></span>' +
-      '</button>'
-    ).join('');
-  }
-  function renderSubtabs() {
-    const n = MAIN_MAP[currentMain];
-    document.getElementById('subtabs').innerHTML = n.subs.map(s =>
-      '<button class="subtab' + (currentSub===s.v?' on':'') + '" onclick="switchSub(&#39;' + s.v + '&#39;)">' +
-        s.label + '<span class="num" id="subcnt-' + s.v + '"></span>' +
-      '</button>'
-    ).join('');
-    // API 板块：福利筛选 chips（token / 免费额度 / 无需绑卡 / 短期限时）
-    if (currentMain === 'api' && currentSub !== 'exchange') {
-      const chips = [
-        { k:'送 Token', label:'🎁 送 Token' },
-        { k:'免费额度', label:'🆓 免费额度' },
-        { k:'无需绑卡', label:'🚫 无需绑卡' },
-        { k:'限时', label:'⏳ 短期活动' },
-      ];
-      document.getElementById('subtabs').innerHTML +=
-        '<div class="tagchips">' + chips.map(c =>
-          '<button class="chip' + (tagFilter===c.k?' on':'') + '" onclick="setTagFilter(&#39;' + c.k + '&#39;)">' + c.label + '</button>'
-        ).join('') + (tagFilter ? '<button class="chip" onclick="setTagFilter(&#39;&#39;)">✕ 清除</button>' : '') + '</div>';
-    }
-    document.getElementById('secTitle').innerHTML = n.label.replace(/^(活动)(概览)$/, '$1 <em>$2</em>') || n.label;
-  }
-  function setTagFilter(k) {
-    tagFilter = (tagFilter === k) ? '' : k;
-    renderSubtabs();
-    renderEntries();
-  }
-  function switchMain(key) {
-    currentMain = key;
-    currentSub = MAIN_MAP[key].subs[0].v;
-    renderNav(); renderSubtabs(); loadMain();
-  }
-  function switchSub(v) {
-    currentSub = v;
-    tagFilter = '';
-    renderSubtabs();
-    if (v === 'exchange') renderExchange();
-    else renderEntries();
-  }
+export function getBotPage(url: URL) {
+  const locale = getLocale(url);
+  const t = (zh: string, en: string) => wording(locale, zh, en);
+  const message = t('这是洞犀的档案入口。请根据我补充的需求和链接里的筛选条件查找，并附上官方来源。\n\n如果我还没说要找什么，先问我。',
+    'Here are the Rhinoloot listings. Use my request and any filters in the link to find matches, and include the official sources.\n\nIf I haven’t said what I’m looking for yet, ask me first.');
+  const handoff = {
+    locale, message,
+    archiveHref: url.origin + siteHref(withFilters(url, '/browse'), locale),
+    queryHref: url.origin + withFilters(url, '/api/catalog', { lang: null }),
+    feedHref: withFilters(url, '/feed.xml'),
+  };
+  const title = t('让 AI 帮你找机会', 'Find opportunities with your AI');
+  const description = t('把档案链接发给你常用的 AI，再告诉它你想找什么。', 'Share the listings with your AI, then tell it what you want to find.');
+  const body = `<div class="wrap reading bot-reading">
+    <header class="detail-head"><h1 class="page-title">${title}</h1><p class="deck">${description}</p></header>
+    ${renderWidget('botHandoff', handoff, `<p class="bot-message">${esc(message)}</p><p><a class="link" href="${esc(handoff.archiveHref)}">${t('查看档案', 'View listings')}</a></p>`)}
+  </div>`;
+  return renderSitePage({ url, title, description, body });
+}
 
-  // ===== 数据加载 =====
-  async function loadMain() {
-    if (currentSub === 'exchange') { renderExchange(); return; }
-    document.getElementById('list').innerHTML = '<div class="loading">载入中</div>';
-    try {
-      // 分页拉全：单次 limit 上限 100，超过 100 条的板块此前会被静默截断
-      allMainRows = [];
-      for (let page = 0; page < 10; page++) {
-        const params = new URLSearchParams({ main_cat: currentMain, limit: '100', offset: String(page * 100) });
-        const r = await fetch(API + '/api/activities?' + params, { headers: authHeaders() }).then(r=>r.json());
-        const batch = r.success ? r.data : [];
-        allMainRows = allMainRows.concat(batch);
-        if (batch.length < 100) break;
-      }
-      updateCounts();
-      renderEntries();
-    } catch(e) {
-      document.getElementById('list').innerHTML = '<div class="empty"><h3>载入失败</h3><p>请检查网络后重试</p></div>';
-    }
-  }
-  function updateCounts() {
-    const n = MAIN_MAP[currentMain];
-    n.subs.forEach(s => {
-      if (s.v === 'exchange') return;
-      const el = document.getElementById('subcnt-' + s.v);
-      if (!el) return;
-      // 只统计当前用户可见的条目（非 locked 的）
-      const visible = allMainRows.filter(a => a.sub_cat === s.v && a.tier_code !== 'X').length;
-      el.textContent = visible || '';
-    });
-  }
-  function renderEntries() {
-    let rows = allMainRows.filter(a => a.sub_cat === currentSub && a.tier_code !== 'X');
-    // API 福利筛选 chips
-    if (currentMain === 'api' && tagFilter) {
-      rows = rows.filter(a => tagFilter === '限时'
-        ? a.is_time_limited == 1
-        : (a.tags || '').includes(tagFilter));
-    }
-    // 赛事/短期福利：按报名截止(deadline)升序，最近到期在前；已过期的 tier_code=X 已在上一步过滤
-    // 资讯/产品/长期福利：按收录时间降序
-    const timed = currentMain === 'events' || (currentMain === 'api' && currentSub === 'short');
-    const dlOf = a => a.deadline || a.end_date || a.start_date || '';
-    rows.sort((x, y) => {
-      if (timed) {
-        const dl = dlOf(x), dr = dlOf(y);
-        if (dl && dr && dl !== dr) return dl < dr ? -1 : 1;
-        if (dl && !dr) return -1;
-        if (!dl && dr) return 1;
-      }
-      return (y.collected_at || '').localeCompare(x.collected_at || '');
-    });
-    const subLabel = SUB_LABEL[currentSub] || '';
-    if (rows.length === 0) {
-      const emptyHtml = tagFilter
-        ? '<div class="empty"><h3>没有符合条件的条目</h3><p>当前筛选「' + escapeHtml(TAG_LABEL_MAP[tagFilter] || tagFilter) + '」，点上方「✕ 清除」回到全部</p></div>'
-        : '<div class="empty"><h3>暂无条目</h3><p>「' + subLabel + '」还没有收录，点右上角「投稿」分享第一条吧</p></div>';
-      document.getElementById('list').innerHTML = emptyHtml;
-      document.getElementById('secMeta').textContent = '0 条';
-      return;
-    }
-    document.getElementById('list').innerHTML = rows.map((a,i) => renderEntry(a,i)).join('');
-    document.getElementById('secMeta').textContent = '共 ' + rows.length + ' 条 · ' + subLabel;
-  }
-  function renderEntry(a, i) {
-    const subLabel = SUB_LABEL[a.sub_cat] || a.sub_cat;
-    const locked = a.locked === true;
-    const num = String(i + 1).padStart(3, '0');
-    const delay = Math.min(i * 0.025, 0.25);
-    let originHtml = '';
-    if (a.source === 'ugc') originHtml = '<span class="origin ugc">投稿 @' + escapeHtml(a.submitter_name || '匿名') + '</span>';
-    else originHtml = '<span class="origin official">官方收录</span>';
-
-    // 卡片简介：只取第一段，截断 90 字，详情点进去看
-    const rawIntro = a.description || a.ai_summary || '';
-    let firstPara = rawIntro.split('\\n').map(s=>s.trim()).filter(Boolean)[0] || '';
-    if (firstPara.length > 90) firstPara = firstPara.slice(0, 90) + '…';
-
-    // 官网封面截图（/media/ 同域相对路径或外链），加载失败整块隐藏降级为无图样式
-    const cover = a.cover_image || '';
-    const thumbHtml = cover
-      ? '<div class="entry-thumb"><img src="' + escapeHtml(cover) + '" loading="lazy" alt="" onerror="this.parentElement.style.display=&#39;none&#39;"></div>'
-      : '';
-
-    const tierBadge = (a.source_tier && a.source_tier !== '—')
-      ? '<span style="font-size:10px;border:1px solid var(--rule);border-radius:3px;padding:1px 5px;color:var(--ink-3)">' +
-        escapeHtml(a.source_tier) + (a.value_level ? '·' + escapeHtml(a.value_level) : '') + '</span>'
-      : '';
-    const dlTxt = a.deadline ? '截止 ' + String(a.deadline).slice(5, 10) : '';
-
-    return '<article class="entry' + (locked?' locked':'') + '" data-id="' + a.id + '" style="animation-delay:' + delay + 's">' +
-      '<div class="entry-main" onclick="openContent(' + a.id + ', ' + locked + ')">' +
-        '<div class="entry-num">№' + num + '</div>' +
-        '<div class="entry-body">' +
-          '<div class="entry-tags">' +
-            '<span class="cat">' + subLabel + '</span>' +
-            '<span class="platform">' + escapeHtml(a.platform) + '</span>' +
-            originHtml +
-            tierBadge +
-            (dlTxt ? '<span style="font-size:10px;color:var(--ink-4)">' + dlTxt + '</span>' : '') +
-            (locked ? '<span class="lock-tag">登录领取</span>' : '') +
-          '</div>' +
-          '<h3>' + escapeHtml(a.title) +
-            (a.is_time_limited==1 ? '<span class="limited-mark">限时</span>' : '') +
-          '</h3>' +
-          (firstPara ? '<p class="entry-summary">' + escapeHtml(firstPara) + '</p>' : '') +
-        '</div>' +
-        '<div class="benefit">' + escapeHtml(a.benefit_amount || '免费') +
-          '<small>' + (a.benefit_type||'free').toUpperCase() + '</small>' +
-        '</div>' +
-        thumbHtml +
-      '</div>' +
-    '</article>';
-  }
-  // 点击卡片 → 跳转文章详情页（知乎/CSDN 式），不再原地展开
-  function openContent(id, locked) {
-    if (locked) { toast('登录后可查看领取入口'); openAuth(); return; }
-    location.href = '/content/' + id;
-  }
-  async function loadStats() {
-    // 统计横幅已移除，保留空实现供初始化调用兼容
-  }
-
-  // ===== Token 交换（内嵌 Key 互享池）=====
-  function renderExchange() {
-    if (!currentUser) {
-      document.getElementById('list').innerHTML = '<div class="empty"><h3>需要登录</h3><p>Token 交换需要登录后使用，积分领取他人分享的 API Key</p>' +
-        '<button class="btn btn-primary" style="margin-top:14px" onclick="openAuth()">立即登录</button></div>';
-      document.getElementById('secMeta').textContent = '—';
-      return;
-    }
-    const credits = currentUser.credits ?? 0;
-    document.getElementById('list').innerHTML =
-      '<div class="kp-bar">' +
-        '<div style="font-size:12px;color:var(--ink-3)">我的积分 <b style="color:var(--moss);font-size:16px;font-family:IBM Plex Mono,monospace">' + credits + '</b></div>' +
-        '<button class="modal-btn" style="padding:7px 16px;width:auto" onclick="openKeySubmit()">+ 分享我的 Key</button>' +
-      '</div>' +
-      '<div class="kp-tabs">' +
-        '<button class="kp-tab ' + (keyPoolTab==='pool'?'active':'') + '" onclick="switchKeyTab(&#39;pool&#39;)">互享池</button>' +
-        '<button class="kp-tab ' + (keyPoolTab==='claims'?'active':'') + '" onclick="switchKeyTab(&#39;claims&#39;)">我的领取</button>' +
-        '<button class="kp-tab ' + (keyPoolTab==='shares'?'active':'') + '" onclick="switchKeyTab(&#39;shares&#39;)">我的分享</button>' +
-      '</div>' +
-      '<div id="keyPoolList"><div class="loading">载入中</div></div>';
-    document.getElementById('secMeta').textContent = '最长存留 7 天 · 每 Key 最多 5 人领取';
-    if (keyPoolTab === 'pool') loadKeyPool();
-    else if (keyPoolTab === 'claims') loadMyClaims();
-    else loadMyShares();
-  }
-  function switchKeyTab(tab) {
-    keyPoolTab = tab;
-    renderExchange();
-  }
-  function kpBox() { return document.getElementById('keyPoolList'); }
-  async function refreshMyCredits() {
-    try {
-      const r = await fetch(API + '/api/auth/credits', { headers: authHeaders() }).then(r=>r.json());
-      if (r.success) currentUser.credits = r.credits;
-    } catch(e) {}
-  }
-  async function loadKeyPool() {
-    const box = kpBox(); if (!box) return;
-    box.innerHTML = '<div class="loading">载入中</div>';
-    try {
-      const r = await fetch(API + '/api/keys', { headers: authHeaders() }).then(r=>r.json());
-      await refreshMyCredits();
-      const b2 = kpBox(); if (!b2) return;
-      if (!r.success || r.data.length === 0) {
-        b2.innerHTML = '<div style="text-align:center;padding:24px;color:var(--ink-3);font-size:13px">池中暂无可用 Key<br>成为第一个分享者</div>';
-        return;
-      }
-      b2.innerHTML = r.data.map(k => renderPoolCard(k)).join('');
-    } catch(e) { const eb = kpBox(); if (eb) eb.innerHTML = '<div style="text-align:center;padding:24px;color:var(--ink-3)">加载失败</div>'; }
-  }
-  function renderPoolCard(k) {
-    const prov = k.provider === 'claude' ? 'Claude' : 'OpenAI';
-    const remainText = k.remain_days > 0 ? '剩 ' + k.remain_days + ' 天' : '即将过期';
-    const slotsText = '名额 ' + k.remain_slots + '/' + k.max_claimers;
-    const costText = k.required_credits > 0 ? (k.required_credits + ' 积分') : '免费';
-    let action = '';
-    if (k.is_owner) {
-      action = '<button class="review-btn approve" onclick="viewKey(' + k.id + ')">查看</button>' +
-               '<button class="review-btn reject" onclick="deleteKey(' + k.id + ')">撤回</button>';
-    } else if (k.claimed_by_me) {
-      action = '<button class="review-btn approve" onclick="viewKey(' + k.id + ')">查看 Key</button>';
-    } else if (k.remain_slots <= 0) {
-      action = '<button class="review-btn" disabled style="opacity:.5;cursor:not-allowed">名额已满</button>';
-    } else {
-      action = '<button class="review-btn approve" onclick="claimKey(' + k.id + ')">领取 (' + costText + ')</button>';
-    }
-    return '<div class="key-card">' +
-      '<div class="key-top">' +
-        '<span class="key-prov ' + k.provider + '">' + prov + '</span>' +
-        '<span class="key-model">' + escapeHtml(k.model) + '</span>' +
-        '<span class="key-remain">' + remainText + ' · ' + slotsText + '</span>' +
-      '</div>' +
-      '<div class="key-desc">' + (k.description ? escapeHtml(k.description) : '—') + '</div>' +
-      '<div class="key-meta">@' + escapeHtml(k.owner_name) + ' · ' + costText + ' · ' + escapeHtml(k.base_url) + '</div>' +
-      '<div class="key-actions">' + action + '</div>' +
-    '</div>';
-  }
-  function openKeySubmit() {
-    openModal('<h3>分享 <em>Key</em></h3><div class="modal-sub">提交后后端会真实调用测试，通过才入库；分享成功奖励 20 积分</div>' +
-      '<div class="field"><label>格式</label><select id="ksProv">' +
-        '<option value="openai">OpenAI 兼容（gpt 系列 / 中转站）</option>' +
-        '<option value="claude">Claude 兼容（anthropic 系列）</option>' +
-      '</select></div>' +
-      '<div class="field"><label>API 网址 (base_url)</label><input id="ksUrl" placeholder="https://api.openai.com"></div>' +
-      '<div class="field"><label>API Key</label><input id="ksKey" placeholder="sk-..." style="font-family:IBM Plex Mono,monospace;font-size:12px"></div>' +
-      '<div class="field"><label>模型名</label><input id="ksModel" placeholder="gpt-4o / claude-3-haiku-20240307"></div>' +
-      '<div class="field"><label>简介（可选）</label><input id="ksDesc" placeholder="如：免费额度中转，支持 GPT-4o"></div>' +
-      '<div class="modal-row" style="gap:8px">' +
-        '<div class="field" style="flex:1"><label>领取所需积分（0=免费）</label><input type="number" id="ksCredits" value="10" min="0" max="1000"></div>' +
-        '<div class="field" style="flex:1"><label>可领取人数（1-5）</label><input type="number" id="ksMax" value="5" min="1" max="5"></div>' +
-      '</div>' +
-      '<div class="field"><label>存留天数（1-7 天）</label><input type="number" id="ksDays" value="7" min="1" max="7"></div>' +
-      '<div class="modal-err" id="ksErr"></div>' +
-      '<div class="modal-row" style="gap:8px">' +
-        '<button class="modal-btn" style="background:var(--ink-3);flex:1" onclick="doKeyTest()">测试</button>' +
-        '<button class="modal-btn" style="flex:1" onclick="doKeySubmit()">提交</button>' +
-      '</div>');
-  }
-  async function doKeyTest() {
-    const provider = document.getElementById('ksProv').value;
-    const base_url = document.getElementById('ksUrl').value.trim();
-    const api_key = document.getElementById('ksKey').value.trim();
-    const model = document.getElementById('ksModel').value.trim();
-    const err = document.getElementById('ksErr');
-    err.style.color = 'var(--ink-3)'; err.textContent = '测试中…';
-    try {
-      const r = await fetch(API + '/api/keys/test', {
-        method: 'POST', headers: authHeaders(),
-        body: JSON.stringify({ provider, base_url, api_key, model })
-      }).then(r=>r.json());
-      if (r.pass) { err.style.color = 'var(--moss)'; err.textContent = '✓ ' + r.message; }
-      else { err.style.color = 'var(--accent)'; err.textContent = '✗ ' + r.message; }
-    } catch(e) { err.style.color = 'var(--accent)'; err.textContent = '网络错误'; }
-  }
-  async function doKeySubmit() {
-    const provider = document.getElementById('ksProv').value;
-    const base_url = document.getElementById('ksUrl').value.trim();
-    const api_key = document.getElementById('ksKey').value.trim();
-    const model = document.getElementById('ksModel').value.trim();
-    const description = document.getElementById('ksDesc').value.trim();
-    const days = Number(document.getElementById('ksDays').value) > 0 ? Number(document.getElementById('ksDays').value) : 7;
-    const required_credits = Number(document.getElementById('ksCredits').value) || 0;
-    const max_claimers = Number(document.getElementById('ksMax').value) || 5;
-    const err = document.getElementById('ksErr');
-    err.style.color = 'var(--ink-3)'; err.textContent = '提交并测试中…';
-    try {
-      const r = await fetch(API + '/api/keys/submit', {
-        method: 'POST', headers: authHeaders(),
-        body: JSON.stringify({ provider, base_url, api_key, model, description, days, required_credits, max_claimers })
-      }).then(r=>r.json());
-      if (r.success) {
-        await refreshMyCredits();
-        toast(r.message || 'Key 测试通过，已加入互享池');
-        closeModal();
-        keyPoolTab = 'shares';
-        renderExchange();
-      } else { err.style.color = 'var(--accent)'; err.textContent = r.error || '提交失败'; }
-    } catch(e) { err.style.color = 'var(--accent)'; err.textContent = '网络错误'; }
-  }
-  async function claimKey(id) {
-    if (!confirm('确认领取？将扣除对应积分，领取后可在「我的领取」查看完整 Key')) return;
-    try {
-      const r = await fetch(API + '/api/keys/' + id + '/claim', { method: 'POST', headers: authHeaders() }).then(r=>r.json());
-      if (r.success) { currentUser.credits = r.remaining_credits; toast(r.message); loadKeyPool(); renderExchange(); }
-      else { toast(r.error || '领取失败'); }
-    } catch(e) { toast('网络错误'); }
-  }
-  async function viewKey(id) {
-    try {
-      const r = await fetch(API + '/api/keys/' + id + '/view', { headers: authHeaders() }).then(r=>r.json());
-      if (r.success) {
-        const d = r.data;
-        openModal('<h3>Key <em>详情</em></h3><div class="modal-sub">@' + escapeHtml(d.owner_name) + ' 分享 · ' + (d.provider==='claude'?'Claude':'OpenAI') + ' 格式</div>' +
-          '<div class="field"><label>Base URL</label><input value="' + escapeHtml(d.base_url) + '" readonly onclick="this.select()" style="font-family:IBM Plex Mono,monospace;font-size:12px"></div>' +
-          '<div class="field"><label>API Key</label><input value="' + escapeHtml(d.api_key) + '" readonly onclick="this.select()" style="font-family:IBM Plex Mono,monospace;font-size:12px"></div>' +
-          '<div class="field"><label>模型</label><input value="' + escapeHtml(d.model) + '" readonly></div>' +
-          (d.description ? '<div class="field"><label>简介</label><input value="' + escapeHtml(d.description) + '" readonly></div>' : '') +
-          '<div style="font-size:11px;color:var(--amber);text-align:center;margin-top:8px">点击输入框可复制，请勿滥用</div>' +
-          '<button class="modal-btn" style="background:var(--ink-3);margin-top:14px" onclick="closeModal();renderExchange()">返回列表</button>');
-      } else { toast(r.error || '查看失败'); }
-    } catch(e) { toast('网络错误'); }
-  }
-  async function deleteKey(id) {
-    if (!confirm('确认撤回这个 Key？撤回后其他人将无法领取')) return;
-    try {
-      const r = await fetch(API + '/api/keys/' + id + '/delete', { method: 'POST', headers: authHeaders() }).then(r=>r.json());
-      if (r.success) { toast('已撤回'); renderExchange(); }
-      else { toast(r.error || '操作失败'); }
-    } catch(e) { toast('网络错误'); }
-  }
-  async function loadMyClaims() {
-    const box = kpBox(); if (!box) return;
-    box.innerHTML = '<div class="loading">载入中</div>';
-    try {
-      const r = await fetch(API + '/api/keys/my-claims', { headers: authHeaders() }).then(r=>r.json());
-      if (!r.success || r.data.length === 0) {
-        box.innerHTML = '<div style="text-align:center;padding:24px;color:var(--ink-3);font-size:13px">还没有领取过任何 Key</div>';
-        return;
-      }
-      box.innerHTML = r.data.map(k => {
-        const prov = k.provider === 'claude' ? 'Claude' : 'OpenAI';
-        const expired = k.key_status !== 'active' && k.key_status !== 'claimed_out';
-        const remain = Math.max(0, Math.ceil((new Date(k.expires_at).getTime() - Date.now()) / (1000*60*60*24)));
-        return '<div class="key-card">' +
-          '<div class="key-top">' +
-            '<span class="key-prov ' + k.provider + '">' + prov + '</span>' +
-            '<span class="key-model">' + escapeHtml(k.model) + '</span>' +
-            '<span class="key-remain">' + (expired ? '已失效' : '剩 ' + remain + ' 天') + ' · 花 ' + k.cost_credits + ' 积分</span>' +
-          '</div>' +
-          '<div class="key-desc">' + (k.description ? escapeHtml(k.description) : '—') + '</div>' +
-          '<div class="key-meta">@' + escapeHtml(k.owner_name) + ' · ' + escapeHtml(k.base_url) + '</div>' +
-          '<div class="key-actions">' +
-            (expired ? '<button class="review-btn" disabled style="opacity:.5">已失效</button>' : '<button class="review-btn approve" onclick="viewKey(' + k.key_id + ')">查看 Key</button>') +
-          '</div>' +
-        '</div>';
-      }).join('');
-    } catch(e) { box.innerHTML = '<div style="text-align:center;padding:24px;color:var(--ink-3)">加载失败</div>'; }
-  }
-  async function loadMyShares() {
-    const box = kpBox(); if (!box) return;
-    box.innerHTML = '<div class="loading">载入中</div>';
-    try {
-      const r = await fetch(API + '/api/keys/my-shares', { headers: authHeaders() }).then(r=>r.json());
-      if (!r.success || r.data.length === 0) {
-        box.innerHTML = '<div style="text-align:center;padding:24px;color:var(--ink-3);font-size:13px">还没有分享过 Key</div>';
-        return;
-      }
-      box.innerHTML = r.data.map(k => {
-        const prov = k.provider === 'claude' ? 'Claude' : 'OpenAI';
-        const remain = Math.max(0, Math.ceil((new Date(k.expires_at).getTime() - Date.now()) / (1000*60*60*24)));
-        const statusText = k.status === 'active' ? '进行中' : (k.status === 'claimed_out' ? '已领满' : (k.status === 'expired' ? '已过期' : '已撤回'));
-        return '<div class="key-card">' +
-          '<div class="key-top">' +
-            '<span class="key-prov ' + k.provider + '">' + prov + '</span>' +
-            '<span class="key-model">' + escapeHtml(k.model) + '</span>' +
-            '<span class="key-remain">' + statusText + ' · 剩 ' + remain + ' 天</span>' +
-          '</div>' +
-          '<div class="key-desc">' + (k.description ? escapeHtml(k.description) : '—') + '</div>' +
-          '<div class="key-meta">领取 ' + k.claimed_count + '/' + k.max_claimers + ' · ' + k.required_credits + ' 积分/人 · ' + escapeHtml(k.base_url) + '</div>' +
-          '<div class="key-actions">' +
-            '<button class="review-btn approve" onclick="viewKey(' + k.id + ')">查看</button>' +
-            (k.status === 'active' ? '<button class="review-btn reject" onclick="deleteKey(' + k.id + ')">撤回</button>' : '') +
-          '</div>' +
-        '</div>';
-      }).join('');
-    } catch(e) { box.innerHTML = '<div style="text-align:center;padding:24px;color:var(--ink-3)">加载失败</div>'; }
-  }
-
-  // ===== 投稿已迁移至 /submit 独立页面 =====
-
-  // ===== 工具 =====
-  function escapeHtml(s) {
-    return String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  }
-  function toast(msg) {
-    const t = document.getElementById('toast');
-    t.textContent = msg;
-    t.classList.add('show');
-    clearTimeout(t._timer);
-    t._timer = setTimeout(() => t.classList.remove('show'), 2200);
-  }
-  function render() { renderNav(); renderSubtabs(); loadMain(); loadStats(); }
-
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
-
-  async function boot() {
-    await checkLogin();
-    // 首次进入：默认板块没内容时，自动落到第一个有内容的板块，避免首屏「暂无条目」
-    try {
-      const probe = await fetch(API + '/api/activities?main_cat=' + currentMain + '&limit=1').then(r=>r.json());
-      if (!(probe.success && probe.data && probe.data.length)) {
-        for (const m of ['api','products','news','cases']) {
-          const r = await fetch(API + '/api/activities?main_cat=' + m + '&limit=1').then(r=>r.json());
-          if (r.success && r.data && r.data.length) {
-            currentMain = m;
-            const sub = r.data[0].sub_cat;
-            currentSub = MAIN_MAP[m].subs.some(s => s.v === sub) ? sub : MAIN_MAP[m].subs[0].v;
-            break;
-          }
-        }
-      }
-    } catch(e) {}
-    render();
-  }
-  boot();
-</script>
-</body>
-</html>`;
+export function getExchangePage(url: URL) {
+  const locale = getLocale(url);
+  const t = (zh: string, en: string) => wording(locale, zh, en);
+  // 页面上不再放 #list / #secMeta：session.ts 的 renderExchange() 找不到 #list 就直接返回，
+  // 免得它把「正在内测中」覆盖成「需要登录」或者一个空池子。
+  return renderSitePage({ url, title: t('Token 交换', 'Token exchange'), description: t('洞犀社区的 Key 互享池。', 'Rhinoloot community key exchanges.'),
+    body: `<div class="wrap reading"><div class="detail-head"><h1 class="page-title">${t('Token 交换', 'Token exchange')}</h1><p class="deck">${t('查看社区共享 Key 与我的领取记录。', 'Browse shared keys and see your claim history.')}</p></div>
+      <div class="detail-section"><div class="empty"><h3>${t('正在内测中', 'Closed beta')}</h3><p>${t('Key 互享池还没开放，「分享我的 Key」入口也一并关闭。在站内点过「Token 交换」的话，我们已经记下你了。', 'The key pool is not open yet, and the “Share my key” entry is closed too. If you clicked “Token exchange” on the site, we have noted it.')}</p></div></div></div>` });
 }
