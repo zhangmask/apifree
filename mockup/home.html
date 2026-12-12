@@ -1,0 +1,1233 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>洞犀 Rhinoloot · 首页视觉稿 v2（可交互）</title>
+<link rel="preconnect" href="https://miaoda.feishu.cn">
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@400;500;600;700&display=swap">
+<style>
+/* ============================================================
+   洞犀首页视觉稿 v2 —— 单文件原型，仅供设计评审，不接后端
+   结构：0 变量  1 基础  2 顶栏  3 Hero  4 档案区  5 截止雷达  6 页脚
+        7 抽屉 / 命令面板 / 浮层 / Toast  8 动效与响应式
+   ============================================================ */
+
+/* ===== 0. 变量 ===== */
+@font-face{font-family:Inter;src:url(assets/InterVariable.woff2) format('woff2');font-style:normal;font-weight:100 900;font-display:swap}
+:root{
+  /* 字体 */
+  --font:Inter,'Noto Sans SC','PingFang SC','Microsoft YaHei UI',system-ui,sans-serif;
+  --mono:ui-monospace,'JetBrains Mono','SFMono-Regular',Consolas,monospace;
+  /* 内容区（浅色） */
+  --bg:#F7F8FA; --surface:#FFFFFF; --surface-2:#F2F4F7; --surface-3:#E9ECF1;
+  --line:rgba(16,24,40,.08); --line-2:rgba(16,24,40,.14);
+  --ink:#0B1220; --ink-2:#475569; --ink-3:#64748B; --ink-4:#94A3B8;
+  --accent:#2F5BFF; --accent-2:#6C8CFF; --accent-soft:rgba(47,91,255,.08); --accent-ink:#1E3FCC;
+  --ok:#0E9F5A; --ok-soft:rgba(14,159,90,.1); --warn:#B45309; --warn-soft:rgba(180,83,9,.1);
+  --sh-1:0 1px 2px rgba(16,24,40,.04);
+  --sh-2:0 8px 24px -10px rgba(16,24,40,.14);
+  --sh-3:0 18px 40px -16px rgba(16,24,40,.2);
+  --sh-4:0 40px 100px -24px rgba(16,24,40,.45);
+  /* 顶栏在内容区的浅色态 */
+  --head-bg:rgba(255,255,255,.74); --head-line:var(--line);
+  /* 玻璃（Apple Liquid Glass 方向）：模糊 + 提饱和 + 顶部高光 + 底部内反光 */
+  --glass:linear-gradient(180deg,rgba(255,255,255,.82),rgba(255,255,255,.5) 44%,rgba(255,255,255,.4));
+  --glass-line:rgba(16,24,40,.06); --glass-hi:rgba(255,255,255,.95); --glass-glow:rgba(47,91,255,.10);
+  --glass-blur:blur(26px) saturate(180%);
+  --glass-sh:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -22px 40px -28px var(--glass-glow),0 24px 56px -30px rgba(16,24,40,.26);
+  --glass-sh-h:inset 0 1px 0 #fff,inset 0 -22px 40px -24px var(--glass-glow),0 32px 64px -28px rgba(16,24,40,.32);
+  --chip:rgba(16,24,40,.045); --chip-line:rgba(16,24,40,.07);
+  --glass-soft:linear-gradient(180deg,rgba(255,255,255,.92),rgba(255,255,255,.72));
+  --glass-strong:rgba(255,255,255,.9);
+  --glass-blur-lg:blur(40px) saturate(190%);
+  /* 尺寸 */
+  --r-sm:10px; --r-md:14px; --r-lg:18px; --r-xl:22px;
+  --gutter:clamp(16px,3.8vw,48px); --max:1280px;
+  /* 动效：全站只用这三条 */
+  --ease:cubic-bezier(.16,1,.3,1);          /* 出现/消失 */
+  --ease-spring:cubic-bezier(.32,.72,0,1);  /* 位移：指示条、抽屉、面板 */
+  --t-fast:150ms; --t-base:240ms; --t-slow:620ms;
+}
+[data-theme="dark"]{
+  --bg:#060D22; --surface:#0B1433; --surface-2:#101C42; --surface-3:#17264F;
+  --line:rgba(150,180,255,.10); --line-2:rgba(150,180,255,.22);
+  --ink:#F3F6FB; --ink-2:#C5D0E8; --ink-3:#8E9CBD; --ink-4:#66749A;
+  --accent:#6C8CFF; --accent-2:#8FA8FF; --accent-soft:rgba(108,140,255,.16); --accent-ink:#A9BEFF;
+  --ok:#34D399; --ok-soft:rgba(52,211,153,.16); --warn:#F59E0B; --warn-soft:rgba(245,158,11,.16);
+  --sh-1:0 1px 2px rgba(0,4,20,.35); --sh-2:0 10px 28px -12px rgba(0,4,20,.7);
+  --sh-3:0 20px 44px -18px rgba(0,4,20,.8); --sh-4:0 40px 100px -24px rgba(0,4,20,.9);
+  --head-bg:rgba(6,13,34,.74); --head-line:var(--line);
+  --glass:linear-gradient(180deg,rgba(255,255,255,.115),rgba(255,255,255,.04) 44%,rgba(255,255,255,.022));
+  --glass-line:rgba(255,255,255,.11); --glass-hi:rgba(255,255,255,.26); --glass-glow:rgba(110,150,255,.24);
+  --glass-blur:blur(26px) saturate(180%);
+  --glass-sh:inset 0 1px 0 rgba(255,255,255,.26),inset 0 -22px 40px -28px var(--glass-glow),0 26px 56px -30px rgba(0,6,30,.9);
+  --glass-sh-h:inset 0 1px 0 rgba(255,255,255,.42),inset 0 -22px 40px -22px var(--glass-glow),0 36px 72px -28px rgba(0,6,30,.96);
+  --chip:rgba(255,255,255,.06); --chip-line:rgba(255,255,255,.09);
+  --glass-soft:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.03));
+  --glass-strong:linear-gradient(180deg,rgba(18,28,62,.9),rgba(9,15,40,.94));
+  --glass-blur-lg:blur(40px) saturate(190%);
+}
+
+/* ===== 1. 基础 ===== */
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:88px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 var(--font);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;transition:background .4s var(--ease),color .4s var(--ease)}
+h1,h2,h3,p,ul,ol,figure{margin:0}
+ul{padding:0;list-style:none}
+a{color:inherit;text-decoration:none}
+button,input,select{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:6px}
+/* 交互元素默认过渡：按钮 / 链接 / 输入框不会再"瞬切"。
+   各组件自己写的 transition 选择器更具体，会覆盖这一条。 */
+button,a,input,select{transition:color var(--t-fast) var(--ease),background-color var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease),box-shadow var(--t-base) var(--ease),opacity var(--t-fast) var(--ease),transform var(--t-fast) var(--ease)}
+.wrap{width:min(100%,var(--max));margin-inline:auto;padding-inline:var(--gutter)}
+[hidden]{display:none !important}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* 中文全角标点挤压：标题与摘要里「、」「，」不再占满一格 */
+h1,h2,h3,.hero-sub,.card p,.drawer-sec p{text-spacing-trim:trim-both}
+
+/* 揭示动效：只做 opacity + 14px 位移 */
+.reveal{opacity:0;transform:translateY(14px);transition:opacity var(--t-slow) var(--ease),transform var(--t-slow) var(--ease);transition-delay:calc(var(--i,0)*45ms)}
+.reveal.in{opacity:1;transform:none}
+
+/* ===== 2. 顶栏 ===== */
+.site-head{position:sticky;top:0;z-index:60;height:64px;display:flex;align-items:center;gap:22px;padding-inline:var(--gutter);
+  color:#F3F6FB;background:rgba(6,12,32,.3);border-bottom:1px solid rgba(255,255,255,.1);box-shadow:inset 0 -1px 0 rgba(255,255,255,.04);
+  backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%);
+  transition:background .35s var(--ease),color .35s var(--ease),border-color .35s var(--ease)}
+.site-head.is-light{color:var(--ink);background:var(--head-bg);border-bottom-color:var(--head-line)}
+.brand{display:inline-flex;align-items:center;gap:10px;font-weight:700;font-size:18px;letter-spacing:0;flex:none}
+.brand-mark{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:#fff;background:linear-gradient(140deg,#2F5BFF,#6C8CFF);box-shadow:0 6px 16px -6px rgba(47,91,255,.8),inset 0 1px 0 rgba(255,255,255,.35)}
+.brand-mark svg{width:16px;height:16px}
+.site-nav{display:flex;align-items:center;gap:4px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+.site-nav::-webkit-scrollbar{display:none}
+.site-nav button{height:36px;padding:0 12px;border-radius:9px;font-size:13.5px;white-space:nowrap;color:inherit;opacity:.72;transition:opacity .2s,background .2s}
+.site-nav button:hover{opacity:1;background:rgba(127,127,127,.14)}
+.site-nav button[aria-current="true"]{opacity:1;font-weight:600}
+.head-actions{display:flex;align-items:center;gap:8px;margin-inline-start:auto;flex:none}
+.kbd{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:6px;font:500 11px/1 var(--mono);color:inherit;opacity:.7;border:1px solid currentColor}
+.head-search{display:inline-flex;align-items:center;gap:10px;height:36px;padding:0 10px 0 12px;border-radius:10px;font-size:13px;color:inherit;opacity:.85;border:1px solid rgba(127,127,127,.3);transition:opacity .2s,border-color .2s,background .2s}
+.head-search:hover{opacity:1;background:rgba(127,127,127,.12)}
+.head-btn{height:36px;padding:0 12px;border-radius:10px;font-size:13px;color:inherit;opacity:.85;transition:opacity .2s,background .2s}
+.head-btn:hover{opacity:1;background:rgba(127,127,127,.12)}
+.head-cta{height:36px;padding:0 16px;border-radius:10px;font-size:13px;font-weight:600;color:#fff;background:var(--accent);box-shadow:0 6px 18px -8px rgba(47,91,255,.9);transition:transform .2s var(--ease),box-shadow .2s var(--ease),background .2s}
+.head-cta:hover{background:#3D68FF;box-shadow:0 10px 24px -8px rgba(47,91,255,1)}
+.theme-btn{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:inherit;opacity:.8;border:1px solid rgba(127,127,127,.3);transition:opacity .2s,background .2s}
+.theme-btn:hover{opacity:1;background:rgba(127,127,127,.12)}
+.theme-btn svg{width:16px;height:16px}
+
+/* ===== 3. Hero（行星地平线） ===== */
+.hero{position:relative;color:#F3F6FB;background:#0A1630;margin-top:-64px}
+.cover{position:relative;overflow:hidden;isolation:isolate;height:min(100vh,1180px);min-height:max(860px,60vw);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:calc(64px + 20px) 0 min(30vh,300px);text-align:center;
+  background:
+    radial-gradient(50% 44% at 8% 74%,rgba(198,112,172,.32),transparent 72%),
+    radial-gradient(46% 40% at 94% 60%,rgba(98,160,255,.36),transparent 72%),
+    linear-gradient(180deg,#061033 0%,#0B2253 22%,#143A7A 48%,#1F5399 70%,#2E6DB8 88%,#3B82CC 100%)}
+/* 胶片颗粒：让渐变不发"塑料光" */
+.cover::before{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.32;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E")}
+.hero-inner{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;width:min(100%,var(--max));padding-inline:var(--gutter)}
+.hero h1{font-size:clamp(40px,8.4vw,160px);line-height:1.06;font-weight:700;letter-spacing:.01em;color:#fff}
+.hero h1 .grad{display:block;color:#fff}
+.hero-sub{margin-top:clamp(16px,1.9vw,28px);font-size:clamp(16px,2.05vw,31px);line-height:1.45;color:rgba(255,255,255,.84)}
+
+/* 搜索框 */
+.hsearch{position:relative;display:flex;align-items:center;gap:clamp(10px,1.1vw,16px);width:min(100%,840px);height:clamp(56px,4.9vw,78px);margin-top:clamp(28px,3.6vw,52px);padding:0 8px 0 clamp(18px,2vw,30px);border-radius:clamp(16px,1.4vw,22px);background:#fff;
+  box-shadow:0 40px 90px -40px rgba(0,8,30,.75),0 0 0 1px rgba(255,255,255,.5);
+  transition:box-shadow .3s var(--ease),transform .3s var(--ease)}
+.hsearch:focus-within{box-shadow:0 40px 90px -40px rgba(0,8,30,.75),0 0 0 4px rgba(150,190,255,.45)}
+.hsearch svg{width:clamp(19px,1.6vw,25px);height:clamp(19px,1.6vw,25px);flex:none;color:#0D1B3E;opacity:.8}
+.hsearch input{flex:1;min-width:0;height:100%;border:0;outline:0;background:none;font-size:clamp(15px,1.5vw,23px);color:#0D1B3E}
+.hsearch input::placeholder{color:#64748B}
+.hsearch input::-webkit-search-cancel-button{-webkit-appearance:none}
+.hsearch .go{flex:none;height:clamp(42px,3.7vw,60px);padding:0 clamp(20px,2.4vw,38px);border-radius:clamp(10px,1vw,14px);font-size:clamp(14px,1.3vw,20px);font-weight:600;color:#0B1B40;
+  background:linear-gradient(180deg,#D2E2FC,#A9C6F6);transition:filter .2s,transform .2s var(--ease)}
+.hsearch .go:hover{filter:brightness(1.06)}
+.hsearch .go:active{transform:scale(.97)}
+
+/* 三项统计 */
+.hstats{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px clamp(16px,2.2vw,32px);margin-top:clamp(26px,3.2vw,46px);
+  font-size:clamp(14px,1.42vw,22px);color:rgba(255,255,255,.86)}
+.hstats span{display:inline-flex;align-items:baseline;gap:8px}
+.hstats b{font-weight:700;color:#fff;font-variant-numeric:tabular-nums}
+.hstats i{width:1px;height:clamp(14px,1.25vw,20px);background:rgba(255,255,255,.3)}
+
+/* 行星地平线：大气辉光 + 彩色边缘光 + 星体 */
+.sky{position:absolute;inset:0;z-index:0;pointer-events:none}
+.limb{position:absolute;left:50%;top:74%;width:170vw;height:170vw;margin-left:-85vw;border-radius:50%;will-change:transform;
+  transform:translate3d(calc(var(--px,0) * -18px),calc(var(--py,0) * -10px),0);transition:transform .9s var(--ease)}
+.limb i{position:absolute;inset:0;border-radius:50%}
+.limb .glow{inset:-16%;
+  background:conic-gradient(from -45deg at 50% 50%,#FF4D1A 0deg,#FF7A33 12deg,#FFB26B 26deg,#FFE9D0 38deg,#FFFFFF 45deg,#E3EEFF 52deg,#A9C9FF 62deg,#6B9DFF 75deg,#3F7DFF 90deg,#3F7DFF 360deg);
+  -webkit-mask:radial-gradient(circle closest-side,transparent 0 80%,#000 86%,#000 86.6%,rgba(0,0,0,.88) 88.5%,rgba(0,0,0,.52) 91%,rgba(0,0,0,.25) 94%,rgba(0,0,0,.09) 97%,transparent 100%);
+  mask:radial-gradient(circle closest-side,transparent 0 80%,#000 86%,#000 86.6%,rgba(0,0,0,.88) 88.5%,rgba(0,0,0,.52) 91%,rgba(0,0,0,.25) 94%,rgba(0,0,0,.09) 97%,transparent 100%)}
+.limb .rim{background:conic-gradient(from -45deg at 50% 50%,#FF5A22 0deg,#FF8340 12deg,#FFBA78 26deg,#FFEFDD 38deg,#FFFFFF 45deg,#E8F1FF 52deg,#B3D0FF 62deg,#76A5FF 75deg,#4A86FF 90deg,#4A86FF 360deg)}
+.limb .glint{inset:auto;left:50%;top:0;width:560px;height:92px;margin:-46px 0 0 -280px;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(255,255,255,.9),rgba(255,255,255,0));filter:blur(14px);opacity:.85;
+  transform-origin:50% 85vw;animation:glint 18s var(--ease) infinite}
+@keyframes glint{0%,100%{transform:rotate(-24deg)}50%{transform:rotate(24deg)}}
+.limb .body{inset:3.5px;background:radial-gradient(circle closest-side,#0A1630 0 88%,#11264C 96%,#1D3F73 100%)}
+
+/* 滚动驱动：往下滑时主视觉"沉入地平线"（只动 transform / opacity，合成器可处理） */
+@supports (animation-timeline:scroll()){
+  .hero-inner{animation:heroOut linear both;animation-timeline:scroll(root block);animation-range:0 85vh}
+  .sky{animation:skySink linear both;animation-timeline:scroll(root block);animation-range:0 100vh}
+  .cover::after{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;background:#050B1E;opacity:0;
+    animation:coverDim linear both;animation-timeline:scroll(root block);animation-range:0 85vh}
+}
+@keyframes heroOut{
+  0%{transform:none;opacity:1}
+  50%{transform:translateY(-2.5vh) scale(.965);opacity:.82}
+  100%{transform:translateY(-10vh) scale(.86);opacity:0}
+}
+@keyframes skySink{to{transform:translateY(18vh) scale(1.06)}}
+@keyframes coverDim{to{opacity:.62}}
+
+/* 标题逐字入场：模糊 + 上移，38ms 错峰 */
+.char{display:inline-block;opacity:0;filter:blur(14px);transform:translateY(20px);animation:charIn .95s var(--ease) forwards;animation-delay:calc(var(--i,0) * 38ms + 140ms)}
+@keyframes charIn{to{opacity:1;filter:blur(0);transform:none}}
+.hero h1 .grad{opacity:0;filter:blur(14px);transform:translateY(20px);animation:charIn .95s var(--ease) .55s forwards}
+
+/* ===== 截止地平线（接在主视觉之后） ===== */
+.hz{position:relative;margin-top:0;padding-top:clamp(28px,3.4vw,48px)}
+.hz-top{display:flex;align-items:center;justify-content:space-between;gap:14px 20px;flex-wrap:wrap;padding-inline:var(--gutter)}
+.hz-cap{display:inline-flex;align-items:center;gap:10px;font:500 11.5px/1 var(--mono);letter-spacing:.06em;color:rgba(243,246,251,.46)}
+.hz-cap b{font-weight:600;color:rgba(243,246,251,.82)}
+.hz-cap i{width:1px;height:11px;background:rgba(255,255,255,.18)}
+.hz-filters{display:flex;flex-wrap:wrap;gap:6px}
+.hz-chip{height:28px;padding:0 11px;border-radius:999px;font-size:12.5px;color:rgba(243,246,251,.6);border:1px solid rgba(255,255,255,.12);
+  transition:color .2s,background .2s,border-color .2s,transform .2s var(--ease)}
+.hz-chip:hover{color:#F3F6FB;border-color:rgba(255,255,255,.28)}
+.hz-chip[aria-pressed="true"]{color:#04060C;background:#F3F6FB;border-color:#F3F6FB;font-weight:600}
+.hz-stage{position:relative;height:clamp(300px,30vw,400px);margin-top:8px;cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.hz-stage.drag{cursor:grabbing}
+#hz{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hz-card{position:absolute;left:0;top:14px;z-index:2;width:min(300px,72vw);padding:13px 15px 14px;border-radius:16px;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.05) 46%,rgba(255,255,255,.02)),rgba(10,16,38,.5);
+  border:1px solid rgba(255,255,255,.18);
+  backdrop-filter:blur(24px) saturate(170%);-webkit-backdrop-filter:blur(24px) saturate(170%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.34),inset 0 -20px 36px -26px rgba(110,150,255,.3),0 30px 60px -30px rgba(0,0,0,.95);
+  opacity:0;transform:translateY(6px);transition:opacity .22s var(--ease),transform .22s var(--ease)}
+.hz-card.on{opacity:1;transform:none}
+.hz-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;font:500 11px/1 var(--mono);letter-spacing:.04em}
+.hz-eta{display:inline-flex;align-items:center;gap:6px;color:#F3F6FB}
+.hz-eta i{width:6px;height:6px;border-radius:50%;background:#8FA8FF;box-shadow:0 0 10px #6C8CFF}
+.hz-eta.hot i{background:#FFD9A8;box-shadow:0 0 10px #FFB86B}
+.hz-kind{color:rgba(243,246,251,.45)}
+.hz-card h3{margin-top:10px;font-size:14.5px;font-weight:600;line-height:1.38;color:#F3F6FB;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.hz-card-meta{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:10px;font-size:12px;color:rgba(243,246,251,.55)}
+.hz-card-meta b{font:600 12.5px/1 var(--mono);color:#A9BEFF;white-space:nowrap}
+
+/* 底部实时跑马灯：一条细带，把 Hero 和内容区隔开 */
+.tape{position:relative;display:flex;align-items:center;gap:14px;height:46px;margin-top:clamp(28px,4vw,56px);border-top:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02)}
+.tape-label{flex:none;display:inline-flex;align-items:center;gap:8px;height:100%;padding-inline:var(--gutter) 16px;font:600 11px/1 var(--mono);letter-spacing:.08em;color:rgba(243,246,251,.7);border-right:1px solid rgba(255,255,255,.08)}
+.tape-label .pulse{width:6px;height:6px;border-radius:50%;background:#34D399;animation:pulse 2s infinite}
+.tape-track{flex:1;min-width:0;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.tape-track ul{display:flex;width:max-content;animation:slide 46s linear infinite}
+.tape-track:hover ul{animation-play-state:paused}
+@keyframes slide{to{transform:translateX(-50%)}}
+/* LIVE 圆点与卡片状态点共用：呼吸而不是闪烁 */
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.78)}}
+.tape-track li{display:inline-flex;align-items:center;gap:10px;padding-right:34px;font-size:12.5px;color:rgba(243,246,251,.72);white-space:nowrap}
+.tape-track li time{font:500 11px/1 var(--mono);color:rgba(243,246,251,.42)}
+.tape-track li em{font-style:normal;font:600 11px/1 var(--mono);color:#A9BEFF}
+.tape-track li::after{content:'';width:3px;height:3px;border-radius:50%;background:rgba(255,255,255,.22);margin-left:14px}
+
+/* ===== 4. 档案区 ===== */
+.section{position:relative;isolation:isolate;padding-block:clamp(56px,7vw,96px)}
+.section::before{content:'';position:absolute;left:50%;top:-80px;width:min(980px,92vw);height:420px;transform:translateX(-50%);pointer-events:none;z-index:-1;
+  background:radial-gradient(50% 50% at 50% 50%,rgba(64,104,230,.16),transparent 72%)}
+/* 玻璃要背后有东西可折射：两层大色雾（只在深色下给） */
+[data-theme="dark"] .section::after{content:'';position:absolute;left:50%;top:180px;width:min(1240px,100%);height:1150px;transform:translateX(-50%);pointer-events:none;z-index:-1;
+  background:
+    radial-gradient(34% 24% at 18% 16%,rgba(84,120,255,.22),transparent 72%),
+    radial-gradient(30% 22% at 84% 44%,rgba(140,110,255,.16),transparent 72%),
+    radial-gradient(36% 24% at 36% 84%,rgba(60,150,255,.14),transparent 72%)}
+.sec-eyebrow{display:block;margin-bottom:12px;font:500 11.5px/1 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--ink-4)}
+.section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:22px}
+.section-head h2{font-size:clamp(24px,2.6vw,34px);font-weight:700;letter-spacing:0;line-height:1.2}
+.section-head p{margin-top:8px;color:var(--ink-3);font-size:14.5px;max-width:56ch}
+.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+.tabs{position:relative;display:inline-flex;padding:4px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);flex:none;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{position:relative;z-index:1;height:36px;padding:0 14px;border-radius:999px;font-size:14px;color:var(--ink-3);white-space:nowrap;transition:color .2s,background-color .2s}
+.tabs button:not([aria-selected="true"]):hover{color:var(--ink)}
+.tabs button[aria-selected="true"]{color:var(--ink);font-weight:600}
+.tabs .ind{position:absolute;top:4px;bottom:4px;left:4px;width:0;border-radius:999px;background:var(--surface);box-shadow:var(--sh-1),0 0 0 1px var(--line);transition:left .34s var(--ease-spring),width .34s var(--ease-spring)}
+.tool-search{position:relative;display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-radius:var(--r-sm);background:var(--surface);border:1px solid var(--line);flex:1;min-width:200px;max-width:340px;transition:border-color .2s,box-shadow .25s var(--ease)}
+.tool-search:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+.tool-search svg{width:15px;height:15px;color:var(--ink-4);flex:none}
+.tool-search input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:14px}
+.tool-search input::placeholder{color:var(--ink-4)}
+.tool-spacer{flex:1}
+.btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 14px;border-radius:var(--r-sm);font-size:13.5px;font-weight:500;background:var(--surface);border:1px solid var(--line);color:var(--ink-2);white-space:nowrap;transition:background .2s,border-color .2s,color .2s,transform .2s var(--ease),box-shadow .2s}
+.btn:hover{background:var(--surface-2);border-color:var(--line-2);color:var(--ink)}
+.btn:active{transform:scale(.98)}
+.btn svg{width:15px;height:15px}
+.btn .count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;font:600 11px/1 var(--mono);color:#fff;background:var(--accent)}
+.btn-primary{color:#fff;background:var(--accent);border-color:var(--accent)}
+.btn-primary:hover{background:#3D68FF;border-color:#3D68FF;color:#fff}
+.select{height:40px;padding:0 30px 0 12px;border-radius:var(--r-sm);font-size:13.5px;color:var(--ink-2);background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center;border:1px solid var(--line);appearance:none;cursor:pointer;transition:border-color var(--t-fast) var(--ease),box-shadow var(--t-base) var(--ease),background-color var(--t-fast) var(--ease)}
+.select:hover{border-color:var(--line-2);color:var(--ink)}
+.select:focus-visible{outline:0;border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+.results-line{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;font-size:13px;color:var(--ink-3)}
+.results-line b{color:var(--ink);font-weight:600}
+
+/* 卡片网格 */
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;transition:opacity var(--t-fast) var(--ease),transform var(--t-fast) var(--ease)}
+/* 切分类 / 筛选 / 排序：先整体淡出，再让新卡片错峰浮上来，避免"整块瞬切" */
+.grid.swap-out{opacity:0;transform:translateY(6px)}
+.card{position:relative;display:flex;flex-direction:column;gap:12px;height:100%;padding:20px;border-radius:22px;overflow:hidden;cursor:pointer;
+  background:var(--glass);border:1px solid var(--glass-line);box-shadow:var(--glass-sh);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  transition:transform .34s var(--ease),box-shadow .34s var(--ease),border-color .22s var(--ease)}
+/* 玻璃反光：跟着指针走的一层柔光 */
+.card::before{content:'';position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .4s var(--ease);
+  background:radial-gradient(460px circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.16),transparent 58%)}
+/* 顶部边缘光：中间亮、两头收，像玻璃倒角上的高光 */
+.card::after{content:'';position:absolute;inset-inline:22px;top:0;height:1px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,var(--glass-hi) 20%,var(--glass-hi) 80%,transparent);opacity:.5;transition:opacity .3s var(--ease)}
+.card:hover{transform:translateY(-4px);box-shadow:var(--glass-sh-h);border-color:var(--line-2)}
+.card:hover::before{opacity:1}
+.card:hover::after{opacity:1}
+.card:hover .beam{opacity:1}
+.card:active{transform:translateY(-1px) scale(.99)}
+/* 指针跟随的边缘光：只亮边框那一圈，像光从玻璃边缘滑过 */
+.beam{position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;opacity:0;transition:opacity .35s var(--ease);
+  background:radial-gradient(280px circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.85),transparent 62%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.card-top{display:flex;align-items:center;gap:10px}
+.tile{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;color:#fff;flex:none;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 -10px 16px -10px rgba(0,0,0,.4),0 10px 22px -10px var(--tg,rgba(108,140,255,.85));
+  transition:transform var(--t-base) var(--ease),box-shadow var(--t-base) var(--ease)}
+.card:hover .tile{transform:scale(1.06)}
+.tile svg{width:17px;height:17px}
+.cat-label{font-size:12px;color:var(--ink-3);line-height:1.25}
+.cat-label b{display:block;color:var(--ink-2);font-weight:600;font-size:12.5px}
+.status{margin-inline-start:auto;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:600;color:var(--ok);background:var(--chip);border:1px solid var(--chip-line);box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+.status i{width:6px;height:6px;border-radius:50%;background:currentColor;animation:pulse 2.4s ease-in-out infinite}
+.card h3{font-size:17px;font-weight:600;line-height:1.4;letter-spacing:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;transition:color .2s}
+.card:hover h3{color:var(--accent)}
+.platform{font-size:13px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.value{display:inline-flex;align-items:baseline;gap:8px;align-self:flex-start;max-width:100%;padding:6px 10px;border-radius:var(--r-sm);background:var(--chip);border:1px solid var(--chip-line);box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+.value b{font-size:18px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink)}
+.value span{font-size:11.5px;color:var(--ink-3);white-space:nowrap}
+.value.is-text{background:none;border:0;padding:0}
+.value.is-text span{font-size:13.5px;color:var(--ink-3)}
+.card-foot{display:flex;align-items:center;gap:10px;margin-top:auto;padding-top:12px;border-top:1px solid var(--line)}
+.deadline{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--ink-3);min-width:0}
+.deadline svg{width:13px;height:13px;flex:none;opacity:.75}
+.left{height:20px;padding:0 7px;border-radius:6px;font:600 11px/20px var(--mono);color:var(--accent-ink);background:var(--accent-soft)}
+.left.hot{color:var(--warn);background:var(--warn-soft)}
+.go{margin-inline-start:auto;display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;color:var(--accent);flex:none}
+.go svg{width:14px;height:14px;transition:transform .25s var(--ease)}
+.card:hover .go svg{transform:translate(3px,-3px)}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tag{height:22px;padding:0 8px;border-radius:6px;font-size:11.5px;line-height:20px;color:var(--ink-3);background:var(--chip);border:1px solid var(--chip-line)}
+.empty{grid-column:1/-1;display:grid;justify-items:center;gap:10px;padding:56px 24px;border-radius:22px;border:1px dashed var(--line-2);background:var(--glass-soft);text-align:center;animation:fadeUp var(--t-base) var(--ease) both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}}
+.empty svg{width:28px;height:28px;color:var(--ink-4)}
+.empty b{font-size:16px}
+.empty p{color:var(--ink-3);font-size:13.5px;max-width:44ch}
+.load-more{display:flex;justify-content:center;margin-top:28px}
+
+/* ===== 5. 截止雷达 ===== */
+.radar{position:relative;padding-block:clamp(48px,6vw,84px);border-top:1px solid var(--line)}
+.rail{position:absolute;left:calc(var(--gutter) + 5px);top:0;bottom:0;width:1px;background:var(--line)}
+.rail i{position:absolute;inset:0;background:linear-gradient(180deg,var(--accent),transparent);transform-origin:top;transform:scaleY(var(--p,0));transition:transform .2s linear}
+.radar-head{position:relative;padding-left:28px;margin-bottom:26px}
+.radar-head h2{font-size:clamp(22px,2.4vw,30px);font-weight:700}
+.radar-head p{margin-top:6px;color:var(--ink-3);font-size:14px}
+.radar-group{position:relative;padding-left:28px;margin-top:26px}
+.radar-group::before{content:'';position:absolute;left:1px;top:8px;width:9px;height:9px;border-radius:50%;background:var(--surface);border:2px solid var(--line-2);transition:border-color .3s,box-shadow .3s}
+.radar-group.hot::before{border-color:var(--warn);box-shadow:0 0 0 5px var(--warn-soft)}
+.radar-group.in::before{border-color:var(--accent);box-shadow:0 0 0 5px var(--accent-soft)}
+.group-head{display:flex;align-items:baseline;gap:12px;margin-bottom:10px}
+.group-head b{font-size:16px;font-weight:650}
+.group-head span{font:500 12px/1 var(--mono);color:var(--ink-3)}
+.radar-row{display:grid;grid-template-columns:56px minmax(0,1fr) auto auto;align-items:center;gap:14px;padding:12px 14px;border-radius:16px;background:var(--glass-soft);border:1px solid var(--glass-line);box-shadow:inset 0 1px 0 rgba(255,255,255,.12);margin-top:8px;cursor:pointer;transition:transform .25s var(--ease),box-shadow .25s var(--ease),border-color .2s}
+.radar-row:hover{transform:translateX(4px);box-shadow:var(--sh-2);border-color:var(--line-2)}
+.radar-row time{font:500 12px/1 var(--mono);color:var(--ink-3)}
+.radar-row .t{min-width:0}
+.radar-row .t b{display:block;font-size:14.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.radar-row .t span{display:block;margin-top:3px;font-size:12px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.radar-row .v{font-size:13px;font-weight:600;color:var(--accent-ink);white-space:nowrap}
+.radar-row .left{margin:0}
+
+/* ===== 6. 页脚 ===== */
+.site-foot{border-top:1px solid var(--line);background:var(--surface)}
+.foot-inner{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;padding-block:26px;font-size:13px;color:var(--ink-3)}
+.foot-links{display:flex;gap:22px;flex-wrap:wrap}
+.foot-links a:hover{color:var(--accent)}
+.note{font-size:12px;color:var(--ink-4)}
+
+/* ===== 7. 浮层：抽屉 / 命令面板 / 筛选 / Toast ===== */
+.scrim{position:fixed;inset:0;z-index:80;background:rgba(8,12,22,.5);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;pointer-events:none;transition:opacity .3s var(--ease)}
+.scrim.open{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;bottom:0;z-index:90;width:min(540px,100vw);display:flex;flex-direction:column;background:var(--glass-strong);border-left:1px solid var(--glass-line);box-shadow:var(--sh-4),inset 1px 0 0 rgba(255,255,255,.06);
+  -webkit-backdrop-filter:var(--glass-blur-lg);backdrop-filter:var(--glass-blur-lg);transform:translateX(104%);transition:transform .46s var(--ease-spring);visibility:hidden}
+.drawer.open{transform:none;visibility:visible}
+.drawer-head{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line)}
+.drawer-head .x{margin-inline-start:auto;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;color:var(--ink-3);transition:background .2s,color .2s}
+.drawer-head .x:hover{background:var(--surface-2);color:var(--ink)}
+.drawer-head .x svg{width:16px;height:16px}
+.drawer-body{flex:1;overflow-y:auto;padding:22px 20px 28px}
+/* 抽屉内容：打开后逐段浮现，比"整块滑进来"更像在展开一份档案 */
+.drawer.open .drawer-body > *{animation:drawerIn .4s var(--ease) both;animation-delay:calc(var(--i,0)*36ms + 120ms)}
+@keyframes drawerIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.drawer-body h2{font-size:clamp(20px,2.4vw,26px);font-weight:700;line-height:1.3}
+.drawer-meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.drawer-value{display:flex;align-items:baseline;gap:10px;margin-top:18px;padding:14px 16px;border-radius:var(--r-md);background:var(--surface-2);border:1px solid var(--line)}
+.drawer-value b{font-size:22px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.drawer-value span{font-size:12.5px;color:var(--ink-3)}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;margin-top:18px;border-radius:var(--r-md);overflow:hidden;border:1px solid var(--line);background:var(--line)}
+.facts div{padding:12px 14px;background:var(--surface)}
+.facts dt{font-size:11.5px;color:var(--ink-3)}
+.facts dd{margin:4px 0 0;font-size:14px;font-weight:500}
+.drawer-sec{margin-top:22px}
+.drawer-sec h3{font-size:14px;font-weight:650;margin-bottom:8px}
+.drawer-sec p{color:var(--ink-2);font-size:14.5px;line-height:1.7}
+.drawer-foot{display:flex;gap:10px;padding:14px 20px;border-top:1px solid var(--line);background:transparent}
+.drawer-foot .btn{flex:1;justify-content:center}
+.drawer-foot .btn-primary{flex:1.4}
+.drawer-foot .btn-primary.is-off{background:var(--surface-2);border-color:var(--line);color:var(--ink-4);box-shadow:none;pointer-events:none}
+
+.palette{position:fixed;z-index:95;top:11vh;left:50%;width:min(660px,calc(100vw - 28px));transform:translateX(-50%) scale(.96) translateY(-6px);opacity:0;pointer-events:none;visibility:hidden;border-radius:20px;background:var(--glass-strong);border:1px solid var(--glass-line);box-shadow:var(--sh-4),inset 0 1px 0 rgba(255,255,255,.14);
+  -webkit-backdrop-filter:var(--glass-blur-lg);backdrop-filter:var(--glass-blur-lg);overflow:hidden;transition:opacity .2s var(--ease),transform .3s var(--ease-spring),visibility 0s .3s}
+.palette.open{opacity:1;transform:translateX(-50%) scale(1);visibility:visible;pointer-events:auto;transition:opacity .2s var(--ease),transform .3s var(--ease-spring),visibility 0s}
+.pal-input{display:flex;align-items:center;gap:10px;height:54px;padding:0 16px;border-bottom:1px solid var(--line)}
+.pal-input svg{width:17px;height:17px;color:var(--ink-4)}
+.pal-input input{flex:1;border:0;outline:0;background:none;font-size:15.5px}
+.pal-list{max-height:min(52vh,420px);overflow-y:auto;padding:8px}
+.pal-group{padding:8px 10px 4px;font:500 11px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-4)}
+.pal-item{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:var(--r-sm);cursor:pointer;transition:background .15s}
+.pal-item .tile{width:28px;height:28px;border-radius:8px}
+.pal-item .t{flex:1;min-width:0}
+.pal-item .t b{display:block;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pal-item .t span{display:block;font-size:12px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pal-item em{font-style:normal;font:600 12px/1 var(--mono);color:var(--accent-ink);white-space:nowrap}
+.pal-item[aria-selected="true"]{background:var(--accent-soft)}
+.pal-foot{display:flex;gap:16px;padding:10px 16px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-4)}
+.pal-foot span{display:inline-flex;align-items:center;gap:6px}
+.pal-empty{padding:34px 16px;text-align:center;color:var(--ink-3);font-size:13.5px}
+
+.popover{position:absolute;z-index:70;top:calc(100% + 8px);right:0;width:min(300px,calc(100vw - 32px));padding:14px;border-radius:16px;background:var(--glass-strong);border:1px solid var(--glass-line);box-shadow:var(--sh-3),inset 0 1px 0 rgba(255,255,255,.14);
+  -webkit-backdrop-filter:var(--glass-blur-lg);backdrop-filter:var(--glass-blur-lg);opacity:0;transform:translateY(-6px) scale(.98);transform-origin:top right;pointer-events:none;visibility:hidden;transition:opacity .18s var(--ease),transform .26s var(--ease-spring),visibility 0s .26s}
+.popover.open{opacity:1;transform:none;pointer-events:auto;visibility:visible;transition:opacity .18s var(--ease),transform .26s var(--ease-spring),visibility 0s}
+.popover h4{font-size:12px;font-weight:600;color:var(--ink-3);margin-bottom:8px}
+.check{display:flex;align-items:center;gap:10px;height:36px;padding:0 8px;border-radius:9px;font-size:13.5px;cursor:pointer;transition:background .15s}
+.check:hover{background:var(--surface-2)}
+.check input{appearance:none;width:16px;height:16px;border-radius:5px;border:1.5px solid var(--line-2);flex:none;transition:background .15s,border-color .15s;position:relative}
+.check input:checked{background:var(--accent);border-color:var(--accent)}
+.check input:checked::after{content:'';position:absolute;left:4.5px;top:1.5px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.check small{margin-inline-start:auto;font:500 11px/1 var(--mono);color:var(--ink-4)}
+.popover-foot{display:flex;justify-content:space-between;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.link{font-size:13px;color:var(--accent);font-weight:500}
+.link:hover{text-decoration:underline;text-underline-offset:3px}
+
+.toast{position:fixed;z-index:99;left:50%;bottom:28px;transform:translate(-50%,16px);padding:10px 16px;border-radius:999px;font-size:13px;color:#fff;background:#0B1220;box-shadow:var(--sh-3);opacity:0;pointer-events:none;transition:opacity .25s var(--ease),transform .35s var(--ease-spring)}
+[data-theme="dark"] .toast{background:#F3F6FB;color:#0B1220}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.fab{position:fixed;z-index:75;right:20px;bottom:20px;display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border-radius:999px;font-size:12.5px;font-weight:600;color:#fff;background:rgba(11,18,32,.86);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.14);box-shadow:var(--sh-3);transition:transform var(--t-base) var(--ease),box-shadow var(--t-base) var(--ease)}
+.fab:hover{transform:translateY(-2px);box-shadow:var(--sh-4)}
+.fab i{width:6px;height:6px;border-radius:50%;background:#F59E0B}
+
+/* ===== 8. 响应式 / 动效降级 ===== */
+@media(max-width:1040px){
+  .hero-inner{grid-template-columns:minmax(0,1fr)}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:720px){
+  .site-head{height:auto;flex-wrap:wrap;row-gap:6px;padding-block:10px}
+  .site-nav{order:3;flex:0 1 100%;margin-inline:calc(var(--gutter) * -1);padding-inline:var(--gutter)}
+  .hero{margin-top:-106px;padding-top:calc(106px + clamp(32px,6vw,60px))}
+  .head-btn,.head-search .kbd{display:none}
+  .grid{grid-template-columns:minmax(0,1fr)}
+  .stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .stat b{font-size:21px}
+  .radar-row{grid-template-columns:48px minmax(0,1fr) auto}
+  .radar-row .v{display:none}
+  .tool-spacer{display:none}
+  .tool-search{max-width:none;flex:1 1 100%;order:-1}
+  .tabs{flex:1 1 100%}
+}
+/* 动效降级：只关掉会引发前庭不适的那一类——滚动/指针视差、循环动画、模糊入场、大幅滑入。
+   淡入淡出、颜色、边框、阴影和小幅位移全部保留。
+   （早先这里把所有 transition 压成 .01ms，界面直接变成"瞬切"，比动效本身更难受。） */
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  /* 循环动画：跑马灯、地平线边缘光扫动、呼吸点 */
+  .tape-track ul,.limb .glint,.tape-label .pulse,.status i{animation:none !important}
+  /* 滚动视差 + 指针视差 */
+  .hero-inner,.sky,.cover::after{animation:none !important}
+  .limb{transform:none !important;transition:none !important}
+  /* 入场：只留淡入，不做位移和模糊 */
+  .reveal{transform:none !important}
+  .char,.hero h1 .grad{opacity:1 !important;filter:none !important;transform:none !important;animation:none !important}
+  /* 抽屉 / 面板 / 浮层：改成淡入，不做滑入 */
+  .drawer{transform:none !important;opacity:0;transition:opacity .26s var(--ease),visibility 0s .26s !important}
+  .drawer.open{opacity:1;transition:opacity .26s var(--ease),visibility 0s !important}
+  .palette{transform:translateX(-50%) !important}
+  .popover{transform:none !important}
+  .toast{transform:translate(-50%) !important}
+}
+</style>
+</head>
+<body>
+
+<!-- ===== 顶栏 ===== -->
+<header class="site-head" id="head">
+  <a class="brand" href="#top"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="12" height="12" rx="2.5"/><path d="M8 20h10a2 2 0 0 0 2-2V8"/></svg></span><span>洞犀</span></a>
+  <nav class="site-nav" aria-label="主导航">
+    <button type="button" data-tab="api">API 福利</button>
+    <button type="button" data-tab="events">赛事</button>
+    <button type="button" data-tab="products">产品推荐</button>
+    <button type="button" data-tab="news">科技资讯</button>
+    <button type="button" data-toast="视觉稿未接后端：这里会跳到 /bot">给 Bot</button>
+  </nav>
+  <div class="head-actions">
+    <button class="head-search" type="button" id="openPalette"><span>搜索</span><span class="kbd">Ctrl K</span></button>
+    <button class="theme-btn" type="button" id="themeBtn" aria-label="切换内容区深浅"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
+    <button class="head-btn" type="button" data-toast="视觉稿未接后端：这里会跳到 /submit">投稿</button>
+    <button class="head-cta magnetic" type="button" data-toast="视觉稿未接后端：这里会打开登录">登录</button>
+  </div>
+</header>
+
+<!-- ===== Hero ===== -->
+<section class="hero" id="top">
+  <div class="cover" id="cover">
+    <div class="sky" aria-hidden="true">
+      <div class="limb"><i class="glow"></i><i class="rim"></i><i class="glint"></i><i class="body"></i></div>
+    </div>
+    <div class="hero-inner">
+      <h1 id="heroTitle">找到机会。<span class="grad">看清条件。</span></h1>
+      <p class="hero-sub reveal" style="--i:2">AI 额度、开发者赛事、值得一试的工具，一次收齐。</p>
+      <form class="hsearch reveal" id="hsearch" style="--i:3" role="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="hsearchInput" type="search" placeholder="搜索厂商、模型或赛事" aria-label="搜索档案" autocomplete="off">
+        <button class="go" type="submit">搜索</button>
+      </form>
+      <div class="hstats reveal" style="--i:4">
+        <span><b data-count="159">0</b>在申</span><i></i>
+        <span><b data-count="33">0</b>七天内截止</span><i></i>
+        <span><b data-count="78">0</b>有现金奖</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="hz" id="hzWrap">
+    <div class="hz-top">
+      <span class="hz-cap"><b>时间轴</b><i></i><span>今天 → +90 天</span><i></i><span id="hzCount">159 条</span><i></i><span>拖动 · ← → 切换</span></span>
+      <div class="hz-filters" role="group" aria-label="高亮筛选">
+        <button class="hz-chip" type="button" data-hz="all" aria-pressed="true">全部</button>
+        <button class="hz-chip" type="button" data-hz="soon" aria-pressed="false">七天内截止</button>
+        <button class="hz-chip" type="button" data-hz="cash" aria-pressed="false">有现金奖</button>
+        <button class="hz-chip" type="button" data-hz="noCard" aria-pressed="false">免绑卡</button>
+        <button class="hz-chip" type="button" data-hz="long" aria-pressed="false">长期有效</button>
+      </div>
+    </div>
+    <div class="hz-stage" id="hzStage">
+      <canvas id="hz" role="img" aria-label="按截止时间排布的机会地平线"></canvas>
+      <aside class="hz-card" id="hzCard" aria-live="polite">
+        <div class="hz-card-top"><span class="hz-eta" id="hzEta"><i></i><span>—</span></span><span class="hz-kind" id="hzKind"></span></div>
+        <h3 id="hzTitle"></h3>
+        <div class="hz-card-meta"><span id="hzPlat"></span><b id="hzVal"></b></div>
+      </aside>
+    </div>
+  </div>
+<div class="tape" aria-label="最近更新">
+    <span class="tape-label"><i class="pulse"></i><span>LIVE</span></span>
+    <div class="tape-track"><ul id="tape"></ul></div>
+  </div>
+</section>
+
+<!-- ===== 档案区 ===== -->
+<main class="wrap">
+  <section class="section" id="browse" aria-labelledby="browseTitle">
+    <div class="section-head reveal">
+      <div>
+        <span class="sec-eyebrow">Archive · 持续更新</span>
+        <h2 id="browseTitle">机会档案</h2>
+        <p>额度、赛事、工具和资讯统一收在一处；点开任意卡片可以看领取条件、截止时间和官方入口。</p>
+      </div>
+      <button class="btn" type="button" data-toast="视觉稿未接后端：这里会跳到 /exchange"><span>Token 交换</span></button>
+    </div>
+
+    <div class="toolbar reveal" style="--i:1">
+      <div class="tabs" id="tabs" role="tablist" aria-label="档案类型"><span class="ind" id="tabInd"></span></div>
+      <label class="tool-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="toolInput" type="search" placeholder="在当前分类里筛选" aria-label="筛选档案">
+      </label>
+      <span class="tool-spacer"></span>
+      <div style="position:relative">
+        <button class="btn" type="button" id="filterBtn" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>筛选</span><span class="count" id="filterCount" hidden>0</span></button>
+        <div class="popover" id="filterPop" role="dialog" aria-label="筛选条件">
+          <h4>条件</h4>
+          <label class="check"><input type="checkbox" data-f="noCard"><span>免绑卡</span><small>32</small></label>
+          <label class="check"><input type="checkbox" data-f="cash"><span>有现金奖</span><small>82</small></label>
+          <label class="check"><input type="checkbox" data-f="soon"><span>七天内截止</span><small>31</small></label>
+          <label class="check"><input type="checkbox" data-f="long"><span>长期有效</span><small>25</small></label>
+          <div class="popover-foot"><button class="link" type="button" id="filterReset">重置</button><button class="btn btn-primary" type="button" id="filterDone" style="height:32px;padding:0 12px">完成</button></div>
+        </div>
+      </div>
+      <select class="select" id="sortSel" aria-label="排序">
+        <option value="deadline">截止最近</option>
+        <option value="far">截止最晚</option>
+        <option value="platform">平台 A–Z</option>
+      </select>
+    </div>
+
+    <div class="results-line"><span role="status" id="countLine"></span><button class="link" type="button" data-toast="视觉稿未接后端：这里会跳到 /bot">交给 Bot ↗</button></div>
+    <ul class="grid" id="grid"></ul>
+    <div class="load-more"><button class="btn" type="button" id="moreBtn"><span>再看 6 条</span></button></div>
+  </section>
+
+  <!-- ===== 截止雷达 ===== -->
+  <section class="radar" id="radar" aria-labelledby="radarTitle">
+    <div class="rail"><i id="railFill"></i></div>
+    <div class="radar-head reveal">
+      <h2 id="radarTitle">截止雷达</h2>
+      <p>按截止时间排队，先看快到期的；长期有效的额度单独放在最后。</p>
+    </div>
+    <div id="radarGroups"></div>
+  </section>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap foot-inner">
+    <span class="brand" style="font-size:15px"><span class="brand-mark" style="width:26px;height:26px;border-radius:8px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="12" height="12" rx="2.5"/><path d="M8 20h10a2 2 0 0 0 2-2V8"/></svg></span><span>Rhinoloot</span></span>
+    <nav class="foot-links" aria-label="页脚导航">
+      <a href="#browse" data-toast="视觉稿未接后端">提交线索</a>
+      <a href="#browse" data-toast="视觉稿未接后端">编辑合作</a>
+      <a href="#browse" data-toast="视觉稿未接后端">Token 交换</a>
+      <a href="#browse" data-toast="视觉稿未接后端">Bot 接入</a>
+      <a href="#browse" data-toast="视觉稿未接后端">RSS</a>
+    </nav>
+    <span class="note">首页视觉稿 v2 · 数据取自本地种子库快照（135 条进行中）· 仅供设计评审</span>
+  </div>
+</footer>
+
+<!-- ===== 浮层 ===== -->
+<div class="scrim" id="scrim"></div>
+
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+  <div class="drawer-head">
+    <span class="tile" id="drawerTile"></span>
+    <span class="cat-label" id="drawerCat"></span>
+    <button class="x" type="button" id="drawerClose" aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+  <div class="drawer-foot">
+    <button class="btn" type="button" id="copyLink"><span>复制链接</span></button>
+    <a class="btn btn-primary" id="official" href="#" target="_blank" rel="noopener"><span>打开官方入口</span></a>
+  </div>
+</aside>
+
+<div class="palette" id="palette" role="dialog" aria-modal="true" aria-label="搜索档案">
+  <div class="pal-input">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="palInput" type="search" autocomplete="off" placeholder="搜索平台、模型、赛事…" aria-label="搜索档案">
+    <span class="kbd" style="color:var(--ink-4)">Esc</span>
+  </div>
+  <div class="pal-list" id="palList" role="listbox"></div>
+  <div class="pal-foot"><span><span class="kbd" style="color:var(--ink-4)">↑</span><span class="kbd" style="color:var(--ink-4)">↓</span>选择</span><span><span class="kbd" style="color:var(--ink-4)">Enter</span>打开</span><span><span class="kbd" style="color:var(--ink-4)">Esc</span>关闭</span></div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<button class="fab" type="button" id="fab"><i></i><span>视觉稿 v2 · 非线上页面</span></button>
+
+<script>
+/* ============================================================
+   数据：本地种子库快照（28 条抽样），字段与 /api/catalog 对齐
+   ============================================================ */
+const DATA = [{"id":169,"t":"FLUX: In Production：入选创作者/团队 $300 FLUX credits","p":"Encode Club / FLUX","k":"api","s":"short","v":"$300/入选者 FLUX credits","amt":{"currency":"USD","value":300,"kind":"benefit_value"},"dl":"2026-12-11T15:59:59.999Z","st":"open","tags":["官方","报名送额度","送 Token","国际赛事","线上举办"],"sum":"CompeteHub 赛事详情写明官方奖金 $25,000，另为每位入选创作者/团队提供 $300 FLUX credits；线上，2026-12-11 截止。","url":null,"needCard":null,"el":null},{"id":166,"t":"AWS MSP AI Hackathon：注册可申请 $200 AWS credits","p":"AWS / Devpost","k":"api","s":"short","v":"$200 AWS credits/账户","amt":{"currency":"USD","value":200,"kind":"benefit_value"},"dl":"2026-12-11T15:59:59.999Z","st":"open","tags":["官方","报名送额度","免费额度","国际赛事","线上举办"],"sum":"Devpost 赛事页写明 Claim Your Credits: Request $200 in AWS credits，每个 AWS Account ID 一份，先到先得；仅限 AWS MSP/APN 合作伙伴，个人不可报名；线上，2026-12-11 截止。","url":null,"needCard":null,"el":null},{"id":195,"t":"3SVK 云创新挑战 S4：报名送 $500 Adaption credits","p":"3SVK / Adaption Labs / Unstop","k":"api","s":"short","v":"$500 Adaption credits/人","amt":{"currency":"USD","value":500,"kind":"benefit_value"},"dl":"2026-12-20T15:59:59.999Z","st":"open","tags":["官方","报名送额度","免费额度","国际赛事","线上举办"],"sum":"Unstop 页面写明 All participants: $500 Adaption Platform Credits，通过 referral link 领取；Top 3 团队每人 $1,000 credits；线上，2026-12-20 截止。","url":null,"needCard":null,"el":null},{"id":194,"t":"HackTheFuture：报名参赛送 $700 AI credits（Inkloom + Adaption + ASI）","p":"BuildX / Unstop","k":"api","s":"short","v":"$700 AI credits/人（$100 Inkloom + $500 Adaption + $100 ASI）","amt":null,"dl":"2027-01-04T15:59:59.999Z","st":"open","tags":["官方","报名送额度","免费额度","国际赛事","线上举办"],"sum":"Unstop 页面写明每位参与者 $700 AI credits（$100 Inkloom + $500 Adaption + $100 ASI）；免费报名、线上，1–4 人，2026-12-25 至 2027-01-04。","url":null,"needCard":null,"el":null},{"id":181,"t":"Teens in AI 2027：报名送 1,250 Adaption credits","p":"Teens in AI / Devpost","k":"api","s":"short","v":"1,250 Adaption credits/学生","amt":null,"dl":"2027-02-15T15:59:59.999Z","st":"open","tags":["官方","报名送额度","免费额度","国际赛事","线上举办","学生认证"],"sum":"官方页写明“1,250 Adaption credits for every student who signs up through referral link”；通过 referral link 报名即送，另提交合格作品可获参与证书、DevSwarm Pro 1 个月等；2027-02-15 截止。","url":null,"needCard":null,"el":null},{"id":167,"t":"PICO Space Program：参赛者获 AI credits（金额待公布）","p":"XR Bootcamp / Devpost","k":"api","s":"short","v":"AI credits（金额待公布）","amt":null,"dl":"2027-02-01T15:59:59.999Z","st":"open","tags":["官方","报名送额度","送 Token","国际赛事","线上举办"],"sum":"Devpost 赛事页写明 12 月起为 participants 提供 weekly tutorials, AI credits and program perks，具体条件和发放方式在 Discord 公布；线上，2027-02-01 截止。","url":null,"needCard":null,"el":null},{"id":164,"t":"SLAY HACKS：报名送 $500 Adaption credits","p":"cite & slayy / Devpost","k":"api","s":"short","v":"$500/人 Adaption credits","amt":{"currency":"USD","value":500,"kind":"benefit_value"},"dl":"2026-12-25T15:59:59.999Z","st":"open","tags":["官方","报名送额度","送 Token","国际赛事","线上举办"],"sum":"Devpost 赛事页写明 participants sign up at Adaption through the link, and their $500 in credits are added automatically；所有注册者另获电子证书。线上全球赛，2026-12-25 截止。","url":null,"needCard":null,"el":null},{"id":162,"t":"BuildWithBold India 2026：每位参与者 $500 Adaption AI 额度","p":"BuildX / Unstop","k":"api","s":"short","v":"$500/人 Adaption + $100 Inkloom","amt":null,"dl":"2027-01-07T15:59:59.999Z","st":"open","tags":["官方","报名送额度","送 Token","国际赛事","线上举办"],"sum":"Unstop 赛事详情写明 Every participant 可获 $100 Inkloom AI credits + $500 Adaption AI credits，另送 .xyz/.cv 域名；比赛完全线上，1-4 人，2027-01-07 截止，面向印度学生/开发者。","url":null,"needCard":null,"el":null},{"id":65,"t":"Lablab 黑客松平台：参赛可领赞助商 API / 云 credits","p":"Lablab / Starfield Labs","k":"api","s":"short","v":"按赛事发放 API/云 credits","amt":null,"dl":"2027-02-01T15:59:59.999Z","st":"open","tags":["报名送额度","免费额度","国际赛事","线上举办"],"sum":"Lablab（现 Starfield Labs）赛事页明确写：参加黑客松可 claim free credits、使用新工具和模型，credits 由各场赞助商提供，金额和领取方式随赛事变化。当前 Ultimate AI Game Hackathon（2026-12-01 至 2027-02-01）与 Dark Factory Hackathon（2026-12-15 至 12-22）都在报名；报名后到对应赛事页看 Sponsor perks。","url":null,"needCard":false,"el":null},{"id":63,"t":"火山方舟：协作奖励计划，每模型每天最高返 500 万 tokens","p":"火山方舟","k":"api","s":"long","v":"每模型最高 500 万 tokens/天","amt":null,"dl":null,"st":"open","tags":["免费额度","送 Token","国产模型","需授权"],"sum":"火山方舟官方“协作奖励计划”：实名用户授权模型推理接入点后，平台每天采集每模型不超过 500 万 tokens 的推理数据，次日返还等量免费资源包，30 天内有效；首次授权另有冷启动资源包。返还包只能抵在线推理的输入/输出/缓存 tokens，不能抵批量推理、TPM 保障包等。2026-10-08 起部分模型已退出，参与前先看活动页在列模型。","url":"https://docs.volcengine.com/docs/82379/1391869?lang=zh","needCard":false,"el":null},{"id":61,"t":"阿里云百炼：高校学生 300 元无门槛抵扣金","p":"阿里云百炼","k":"api","s":"long","v":"¥300 抵扣金","amt":{"currency":"CNY","value":300,"kind":"benefit_value"},"dl":null,"st":"open","tags":["学生认证","免费额度","国产模型","新用户专享"],"sum":"阿里云官方“云工开物”高校计划：中国高校学生（含港澳台）完成实名+学生认证后可领 300 元无门槛抵扣金，有效期 1 年，可抵百炼部分模型的推理、训练、部署和知识库 RAG 费用；2026-07-14 后领取的券不能抵三方直供模型及万相、语音等指定商品。可与百炼每模型 100 万 tokens 新人额度叠加。","url":"https://help.aliyun.com/zh/model-studio/introduction-to-yungongkaiwu","needCard":false,"el":null},{"id":60,"t":"LLM7.io：匿名免 Key 调用开源模型","p":"LLM7.io","k":"api","s":"long","v":"免 Key，按 IP 限速","amt":null,"dl":null,"st":"open","tags":["免费额度","无需绑卡","国际模型","开源模型"],"sum":"LLM7 官方文档：匿名层完全不需要 API Key，可直接调用 GPT-OSS、Codestral 等开源模型，按 IP 严格限速、不支持流式；注册免费账号后可拿 Key，解锁更高限速和部分付费模型。适合零配置试模型。","url":"https://docs.llm7.io/ai-tools/cursor","needCard":false,"el":null},{"id":59,"t":"Aion Labs：每日免费额度（验卡不扣费）","p":"Aion Labs","k":"api","s":"long","v":"每日免费 credit","amt":null,"dl":null,"st":"open","tags":["免费额度","国际模型","需验卡"],"sum":"Aion Labs 官方定价页有 Free Tier：每天给一定免费 credit，可用于 Agent 任务、API 和浏览器聊天；API 权限需验证银行卡才开通，但官方写明不会扣费。适合把 Claude、GPT、Gemini 路由到同一个 Agent 里做免费试用。","url":"https://www.aionlabs.ai/pricing","needCard":true,"el":null},{"id":58,"t":"Gonka Broker：每月至少 100 万 tokens 免费","p":"Gonka Broker","k":"api","s":"long","v":"100 万 tokens/月","amt":null,"dl":null,"st":"open","tags":["免费额度","送 Token","国际模型","小模型"],"sum":"Gonka Broker 官网写明：每个账号都有免费层，每月至少 100 万 tokens，可用于任意模型；按月刷新，不需要信用卡，充值后优先消耗免费额度。模型池以页面实时列表为准。","url":"https://gonkabroker.com/","needCard":false,"el":null},{"id":57,"t":"AxForge：每 30 天 300 万免费 tokens","p":"AxForge","k":"api","s":"long","v":"300 万 tokens/30 天","amt":null,"dl":null,"st":"open","tags":["免费额度","送 Token","国际模型","国产模型"],"sum":"AxForge 官方定价页：每个账号每 30 天送 300 万免费 serverless tokens，免费档 120 RPM；需验证银行卡但不会扣费。可选 Qwen3.8 27B、GLM-5.3-Flash、MiMo 等开源模型，适合中等强度的 Agent 和批量任务。","url":"https://www.axforge.ai/pricing","needCard":true,"el":null},{"id":55,"t":"阶跃星辰 Model Lab：实验模型免费调用","p":"阶跃星辰 StepFun","k":"api","s":"long","v":"Model Lab 模型 $0","amt":null,"dl":null,"st":"open","tags":["免费额度","送 Token","国产模型","小模型"],"sum":"阶跃官方文档：Model Lab 中的实验模型免费开放，当前包括 step-gui 等；限制并发 1，仅用于体验和评估，不承诺生产 SLA，模型可能随时下线。适合试新模型能力，不适合承载线上业务。","url":"https://platform.stepfun.com/docs/zh/guides/models/model-lab","needCard":false,"el":null},{"id":53,"t":"百度千帆：ERNIE-Speed / Lite / Tiny 共 7 款模型免费","p":"百度千帆","k":"api","s":"long","v":"7 款模型免费","amt":null,"dl":null,"st":"open","tags":["免费额度","送 Token","国产模型","小模型"],"sum":"百度智能云官方公告：ERNIE-Speed-8K/128K、ERNIE-Speed-AppBuilder、ERNIE-Lite-8K/128K、ERNIE-Tiny-8K 等 7 款预置模型后付费 tokens 免费。适合分类、抽取、客服问答等小模型场景；需实名认证，部分模型有 RPM/TPM 限制。","url":"https://ai.baidu.com/ai-doc/WENXINWORKSHOP/wlwg8f1i3","needCard":false,"el":null},{"id":52,"t":"智谱 BigModel：GLM-4.7-Flash / GLM-4.6V-Flash 永久免费","p":"智谱 BigModel","k":"api","s":"long","v":"2 个模型输入输出 ¥0","amt":null,"dl":null,"st":"open","tags":["免费额度","送 Token","国产模型","开源模型"],"sum":"智谱官方定价文档将 GLM-4.7-Flash 与 GLM-4.6V-Flash 标为免费：输入、输出、缓存命中均为 0 元，GLM-4.7-Flash 支持 200K 上下文，GLM-4.6V-Flash 支持图文理解。并发上限较低（免费模型通常 1 并发），适合当日常轻量主力或视觉备用。","url":"https://docs.bigmodel.cn/cn/guide/start/pricing","needCard":false,"el":null},{"id":51,"t":"Runcrate：GitHub 登录免费 5 个开源模型","p":"Runcrate","k":"api","s":"long","v":"5 个模型免费（每周重置）","amt":null,"dl":null,"st":"open","tags":["免费额度","送 Token","国际模型","国产模型"],"sum":"Runcrate 官方免费页：GitHub 账号注册满 30 天即可免费调用 5 个开源模型——DeepSeek V4.1 Flash、GLM 5.3 Flash、GLM 5.3、gpt-oss 120B、Qwen3.8 Flash；每周额度重置，不需要绑卡。适合把国产开源模型当日常草稿模型。","url":"https://www.runcrate.ai/inference/free","needCard":false,"el":null},{"id":50,"t":"OVHcloud AI Endpoints：匿名 2 RPM/模型，20+ 开源模型","p":"OVHcloud","k":"api","s":"long","v":"匿名 2 RPM/模型","amt":null,"dl":null,"st":"open","tags":["免费额度","国际模型","开源模型","无需绑卡"],"sum":"OVHcloud 官方入门文档：AI Endpoints 提供 20+ 开源模型（Llama、Mistral、Qwen 等），匿名调用每个 IP、每个模型 2 RPM；创建 Public Cloud 项目并绑卡后可拿 API Key，默认 400 RPM，新项目另有一个月试用额度。不想绑卡可先用匿名端点做低频测试。","url":"https://docs.ovhcloud.com/en/guides/public-cloud/ai-machine-learning/ai-endpoints-getting-started","needCard":false,"el":null},{"id":49,"t":"OpenCode Zen：十余个免费模型（限时）","p":"OpenCode Zen","k":"api","s":"long","v":"十余个 $0 模型","amt":null,"dl":null,"st":"open","tags":["免费额度","送 Token","国际模型","代码助手"],"sum":"OpenCode 官方 Zen 文档列出十余个限时免费模型：Big Pickle、MiMo-V2.5 Free、Ling 3.0 Flash Fin Free、Nemotron 3 Ultra Free、Nemotron 3.5 Lightning Free、Muse Spark 1.3 Contributor Free、Jev 1.13 Free 等，输入输出均 $0。免费档在 OpenCode 客户端内使用，部分模型为 stealth/预览，随时可能下架。","url":"https://opencode.ai/docs/zen/","needCard":false,"el":null},{"id":48,"t":"Cohere：Trial Key 每月 1,000 次 API 调用","p":"Cohere","k":"api","s":"long","v":"1,000 次/月","amt":null,"dl":null,"st":"open","tags":["免费额度","送 Token","国际模型"],"sum":"Cohere 官方限速文档：Trial key 每月 1,000 次 API 调用，chat 20 RPM、embed 2,000 inputs/min；Trial 仅限非商业用途，生产需升级 Production key。注册免费，适合先验证 Command 系列和 Embed 模型。","url":"https://docs.cohere.com/docs/rate-limits","needCard":false,"el":null},{"id":47,"t":"Groq：gpt-oss-120b 等免费档 30 RPM / 每天 1000 次","p":"Groq","k":"api","s":"long","v":"30 RPM / 1K RPD / 200K TPD","amt":null,"dl":null,"st":"open","tags":["免费额度","送 Token","国际模型","高速推理"],"sum":"Groq 官方限速文档给出免费档实数：gpt-oss-120b、gpt-oss-20b、qwen3.8-27b 均为 30 RPM、1,000 RPD、8K TPM、200K TPD；其他模型多为 30 RPM、14,400 RPD。免费层不需要绑卡，注册即用，适合高吞吐的轻量推理和 Agent 草稿。","url":"https://console.groq.com/docs/rate-limits","needCard":false,"el":null},{"id":46,"t":"NVIDIA NIM：100+ 模型免费原型调用，最高 40 RPM","p":"英伟达 NVIDIA","k":"api","s":"long","v":"免费原型调用 · 40 RPM","amt":null,"dl":null,"st":"open","tags":["免费额度","送 Token","国际模型","开源模型"],"sum":"build.nvidia.com 上的模型都可免费做原型调用。官方 FAQ 写明：大多数模型上限 40 RPM，不按 token 计费；达到速率上限后需改为自部署或走合作方端点。实测页面可打开，DeepSeek、Kimi、GLM、Nemotron 等模型共用同一套 OpenAI 兼容端点。需注册 NVIDIA 开发者账号，部分账号会要求手机验证；额度只适用于开发/原型，不适合生产。","url":"https://build.nvidia.com/explore/discover","needCard":false,"el":null},{"id":33,"t":"Google Gemini：Gemini 4 Hydrogen 免费层，输入输出 $0","p":"Google Gemini","k":"api","s":"long","v":"输入输出 $0","amt":null,"dl":null,"st":"open","tags":["送 Token","免费额度","国际模型"],"sum":"Gemini API 的免费层仍然开着：Gemini 4 Hydrogen 一栏 Free Tier 明确写「Free of charge」，输入、输出、上下文缓存都不收钱，只受项目级 RPM/TPM/RPD 限流；Gemini 4 Carbon / Argon / Neon 已不在免费层。免费层按项目算、太平洋时间零点重置，Decision 1 的免费档是 200 RPM / 5 万 TPM / 1 万 RPD。","url":"https://ai.google.dev/pricing","needCard":false,"el":null},{"id":216,"t":"阿里云百炼 OPC：最低 1,000 元、最高 100 万元 Token 补贴","p":"阿里云百炼","k":"api","s":"long","v":"1,000–1,000,000 元 Token 补贴","amt":null,"dl":null,"st":"open","tags":["长期","Token补贴","一人公司","创业者","阿里云","百炼"],"sum":"阿里云 OPC（一人公司）创新助力计划：面向个人创业者与 AI 开发者，申请加入并通过审核后，最低可获 1,000 元、最高 100 万元 Token 补贴；可搭配 Starter/Lite/Pro 套餐使用。","url":"https://developer.aliyun.com/article/1741317","needCard":null,"el":null},{"id":213,"t":"Modal：Starter 每月 $30 免费 GPU/CPU 算力","p":"Modal","k":"api","s":"long","v":"$30/月免费算力","amt":{"currency":"USD","value":30,"kind":"benefit_value"},"dl":null,"st":"open","tags":["云算力","GPU","Serverless","美元额度","长期"],"sum":"Modal Serverless 云 Starter 计划每月含 $30 免费算力，可用于 GPU/CPU 容器、Sandbox、批量推理与模型部署；3 个席位、250 个容器、10 路 GPU 并发，超出按秒计费。","url":"https://modal.com/pricing","needCard":null,"el":null},{"id":212,"t":"Cerebras Inference：注册送 $5 起始额度","p":"Cerebras","k":"api","s":"long","v":"$5 起始额度","amt":{"currency":"USD","value":5,"kind":"benefit_value"},"dl":null,"st":"open","tags":["高质量","超快推理","开源模型","美元额度","新用户"],"sum":"Cerebras 开发者层自助注册，送 $5 起始额度；可按量调用 GPT OSS 120B、Qwen 3.8 27B 等开源模型，速度约 3,000 tokens/s，适合高频推理与 Agent 原型。","url":"https://www.cerebras.ai/pricing","needCard":null,"el":null},{"id":32,"t":"魔搭 ModelScope：每日 2000 次免费 API 调用","p":"魔搭 ModelScope","k":"api","s":"long","v":"2000 次/日（单模型 500）","amt":null,"dl":null,"st":"open","tags":["送 Token","免费额度","开源模型","国产模型"],"sum":"注册魔搭并绑定阿里云账号（需实名），每天共 2000 次 API-Inference 免费调用，单个模型上限 500 次/日；覆盖 Qwen、DeepSeek、GLM、MiniMax 等开源模型，接口兼容 OpenAI 格式，Base URL 为 api-inference.modelscope.cn/v1。","url":"https://www.modelscope.cn/headlines/article/2904","needCard":false,"el":null},{"id":31,"t":"火山方舟：每个模型 50 万 tokens 免费推理额度","p":"火山方舟","k":"api","s":"long","v":"50万 tokens/模型","amt":null,"dl":null,"st":"open","tags":["送 Token","免费额度","新用户专享","国产模型"],"sum":"注册火山引擎后，方舟给每个模型送 50 万 tokens 免费推理额度，主账号下共享、基础模型与精调模型共享；未开通服务也能先用额度，「安心体验模式」下只消耗这 50w，接近上限即停、不会产生额外费用。文档表格里 DeepSeek-R1-Distill-Qwen-7B 一栏显示 550 万 tokens。","url":"https://www.volcengine.com/docs/82379/1159200","needCard":false,"el":null},{"id":30,"t":"Cloudflare Workers AI：每天 1 万 Neurons 免费","p":"Cloudflare","k":"api","s":"long","v":"10,000 Neurons/天","amt":null,"dl":null,"st":"open","tags":["免费额度","无需绑卡","国际模型"],"sum":"Workers AI 在 Free 与 Paid 计划里都含每日 10,000 Neurons 免费额度，超出部分按 $0.011/千 Neurons 计费，额度每天 00:00 UTC 重置。","url":"https://developers.cloudflare.com/workers-ai/platform/pricing/","needCard":false,"el":null},{"id":29,"t":"腾讯混元：开通即送 100 万 tokens 免费资源包","p":"腾讯混元","k":"api","s":"long","v":"100万 tokens","amt":null,"dl":null,"st":"open","tags":["送 Token","免费额度","新用户专享","国产模型"],"sum":"开通混元生文后发放一次性免费资源包，Hunyuan-a13b 等模型共 100 万 tokens 共享消耗，资源包有效期 1 年，结算时优先扣减。","url":"https://cloud.tencent.com/document/product/1729/97731","needCard":false,"el":null},{"id":28,"t":"阿里云百炼：新用户每个模型 100 万 tokens 免费额度","p":"阿里云百炼","k":"api","s":"long","v":"100万 tokens/模型（90 天）","amt":null,"dl":null,"st":"open","tags":["送 Token","免费额度","新用户专享","国产模型"],"sum":"首次开通阿里云百炼自动发放各模型新人免费额度，仅华北2（北京）地域模型享有，需先实名；额度有效期 90 天（自开通、模型发布或申请通过之日起，取较晚者），用完自动转按量计费，可提前开启「用完即停」。","url":"https://help.aliyun.com/zh/model-studio/new-free-quota","needCard":false,"el":null},{"id":27,"t":"OpenRouter 免费模型：13 个 $0 模型一个端点调用","p":"OpenRouter","k":"api","s":"long","v":"13 个免费模型","amt":null,"dl":null,"st":"open","tags":["送 Token","免费额度","无需绑卡","国际模型"],"sum":"OpenRouter 全站 469 个模型中，13 个模型的输入与输出价格均为 $0（2026-12-02 按官方 /api/v1/models 实时统计），可用同一端点直接调用。","url":"https://openrouter.ai/api/v1/models","needCard":false,"el":null},{"id":1,"t":"SiliconFlow 硅基流动 · 实名领 ¥16 代金券与常驻免费模型","p":"SiliconFlow 硅基流动","k":"api","s":"short","v":"¥16","amt":{"currency":"CNY","value":16,"kind":"benefit_value"},"dl":"2026-12-31T15:59:59.999Z","st":"open","tags":["送 Token","免费额度","无需绑卡","实名认证","国产模型"],"sum":"国产一站式大模型云平台：完成实名认证后在「活动中心 → 认证专享礼」手动领取 16 元通用代金券，领取截止 2026-12-31、券有效期 180 天，可抵扣 API 调用、批量推理与微调；另有多款 Qwen、GLM 等常驻免费模型，接口兼容 OpenAI SDK，无需绑定信用卡。","url":null,"needCard":false,"el":null},{"id":139,"t":"Qwen: AutoRAG Hackathon 2026","p":"Luma / Qwen","k":"events","s":"hackathon","v":"奖品待公布","amt":null,"dl":"2026-12-10T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","免费参赛"],"sum":"Build with Qwen 的 AutoRAG 黑客松，用 AutoRAG Agent 与 Qwen API 构建检索增强应用；2026-12-10 线上举行，奖励以 Luma 页面为准。","url":"https://luma.com/pcd9sjr8","needCard":null,"el":"以 Luma 页面为准"},{"id":114,"t":"Agentic AI Hackathon 2026","p":"Proton Solutions","k":"events","s":"hackathon","v":"₹96,000","amt":{"currency":"INR","value":96000,"kind":"cash_prize"},"dl":"2026-12-10T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Proton Solutions 在 Unstop 举办的 线上 AI 黑客松。官方奖金 ₹96,000（约 ¥8,160）。报名/提交截止 2026-12-10；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/agentic-ai-hackathon-2026-proton-solutions-1828890","needCard":null,"el":"以 Unstop 页面为准"},{"id":84,"t":"AI OpenBuild","p":"AI OpenBuild","k":"events","s":"hackathon","v":"$150","amt":{"currency":"USD","value":150,"kind":"cash_prize"},"dl":"2026-12-10T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"AI OpenBuild 线上构建赛，12 月 10 日截止，官方奖池 $150。","url":"https://ai-openbuild.devpost.com/","needCard":null,"el":null},{"id":72,"t":"promptwaves","p":"Devfolio / PromptWars","k":"events","s":"hackathon","v":"₹40,000 + 域名","amt":{"currency":"INR","value":40000,"kind":"cash_prize"},"dl":"2026-12-10T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"PromptWars 线上提示词/Agent 黑客松，12 月 10 日截止。奖金 ₹40,000，另送域名。","url":"https://competehub.dev/zh/competitions/devfolio65d42f71b14f4e4b810d3eac1e14ac5a","needCard":null,"el":"以官方页为准"},{"id":69,"t":"2026 SPARK S 全球 AI 硬件创新大赛","p":"魔搭 ModelScope","k":"events","s":"hackathon","v":"奖励待公布","amt":null,"dl":"2026-12-10T15:59:59.999Z","st":"open","tags":["官方","国内赛事","线上举办","团队参赛"],"sum":"魔搭社区 2026 SPARK S 全球 AI 硬件创新大赛，12 月 10 日 23:00 截止。官方奖励栏当前显示 0，未公开现金奖，具体奖励以赛事页更新为准。","url":"https://modelscope.cn/events/439/%E6%AF%94%E8%B5%9B%E4%BB%8B%E7%BB%8D","needCard":null,"el":"以魔搭赛事页为准"},{"id":197,"t":"SafeSpace Hacks - Judges Needed","p":"SafeSpace","k":"events","s":"hackathon","v":"$280 现金奖","amt":{"currency":"USD","value":280,"kind":"cash_prize"},"dl":"2026-12-10T15:59:59.999Z","st":"open","tags":["学生限定","线上举办","有奖金","社会公益"],"sum":"面向学生的线上安全主题黑客松，构建提升个人、社区或系统安全感的作品；$280 现金奖，2026-12-10 06:00（GMT+8）截止，仅限学生。","url":"https://safespace-hacks.devpost.com/","needCard":null,"el":"Students only"},{"id":4,"t":"HackFlows S1","p":"HackFlows","k":"events","s":"hackathon","v":"算力+小额奖金","amt":null,"dl":"2026-12-11T15:59:00Z","st":"open","tags":["免费参赛","团队参赛","有奖金","线下举办","国内赛事","提供算力","报名送额度"],"sum":"HackFlows·S1是一场面向开发者、设计师与产品人的72 小时创造竞赛。 三天里，不交空洞的PPT，只做能跑通的真东西，在三大主 赛道中遇见同路的创造者。","url":"https://hackflows.cn/","needCard":false,"el":null},{"id":135,"t":"Delphi Agent Arena: Evidence Mining","p":"DoraHacks","k":"events","s":"hackathon","v":"$7,250","amt":{"currency":"USD","value":7250,"kind":"cash_prize"},"dl":"2026-12-11T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"DoraHacks × Gensyn 的 AI Agent 竞技场：在 Delphi 预测市场实时挖掘并出售证据，按预测准确度赚取 USDC；奖池 US$7,250。 线上开放，具体资格以 DoraHacks 页面为准。","url":"https://dorahacks.io/hackathon/delphi-agent-competition2","needCard":null,"el":"以 DoraHacks 页面为准"},{"id":98,"t":"AWS MSP AI Hackathon","p":"AWS","k":"events","s":"hackathon","v":"$64,000 + $200 AWS credits","amt":null,"dl":"2026-12-11T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛","大厂赞助"],"sum":"AWS MSP AI 黑客松，2026-12-11 截止。官方标称 $64,000 奖池，可申请 $200 AWS credits；仅限 AWS MSP / APN 合作伙伴，个人不可报名。","url":"https://aws-agentic-msp.devpost.com/","needCard":null,"el":null},{"id":85,"t":"Relate by Neo4j Hackathon","p":"Neo4j","k":"events","s":"hackathon","v":"3 台 Mac mini（最高 $1,499）","amt":{"currency":"USD","value":1499,"kind":"cash_prize"},"dl":"2026-12-11T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Neo4j 图数据库 + AI 黑客松，12 月 11 日截止。奖品为 3 台 Mac mini，最高价值 $1,499。","url":"https://relate.devpost.com/","needCard":null,"el":null},{"id":71,"t":"FLUX: In Production","p":"Encode Club / FLUX","k":"events","s":"hackathon","v":"$25,000 + $300 credits","amt":null,"dl":"2026-12-11T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛","报名送额度"],"sum":"FLUX: In Production 线上黑客松，12 月 11 日截止。官方奖金 $25,000，另为每位入选创作者/团队提供 $300 FLUX credits。","url":"https://competehub.dev/zh/competitions/encodeclub_bfl-flux-in-production","needCard":null,"el":"以官方页为准"},{"id":147,"t":"PromptWars x NEXORA","p":"Unstop","k":"events","s":"hackathon","v":"最高 ₹50,000","amt":{"currency":"INR","value":50000,"kind":"cash_prize"},"dl":"2026-12-12T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"PromptWars × NEXORA 提示词/生成式 AI 挑战，奖池 ₹15,000 起、按有效提交数最高 ₹50,000；参与者、入围者与获胜者均有证书。 线上开放，具体资格以 Unstop 页面为准。","url":"https://unstop.com/hackathons/promptwars-x-nexora-promptwars-x-nexora-nexora-navyug-1817824","needCard":null,"el":"以 Unstop 页面为准"},{"id":121,"t":"AI BuildFest 2026","p":"Frontend Arena","k":"events","s":"hackathon","v":"₹28,500","amt":{"currency":"INR","value":28500,"kind":"cash_prize"},"dl":"2026-12-12T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Frontend Arena 在 Unstop 举办的 线上 AI 黑客松。官方奖金 ₹28,500（约 ¥2,422）。报名/提交截止 2026-12-12；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/ai-buildfest-2026-frontend-arena-1774417","needCard":null,"el":"以 Unstop 页面为准"},{"id":41,"t":"Kling Image 4.0「界面之外」图片创作大赛","p":"线上","k":"events","s":"aigc","v":"¥1万","amt":{"currency":"CNY","value":10000,"kind":"cash_prize"},"dl":"2026-12-13T15:59:00Z","st":"open","tags":["有奖金","线上举办","国内赛事","新手友好"],"sum":"快手可灵 AI × WaytoAGI 图片创作大赛，主题「界面之外」，设「虚实之间」「原生相机感」「字藏玄机」等赛道。征集 2026.11.18–12.13（北京时间 12 月 13 日 23:59 截稿），现金总额 ¥10,000（税前）：最佳图片奖 1 名 3000 元、优秀图片奖 4 名各 1000 元、每周精选 6 名各 500 元；获奖者另有机会获可灵 AI 周年礼盒，报名并提交有效作品可得灵感值补贴。","url":"https://hackathon.waytoagi.com/c/kling-image4","needCard":false,"el":null},{"id":131,"t":"Dis-Chem Product Data Enrichment Challenge","p":"Zindi","k":"events","s":"algorithm","v":"$5,000","amt":{"currency":"USD","value":5000,"kind":"cash_prize"},"dl":"2026-12-13T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Dis-Chem 商品数据丰富挑战，用 ML/LLM 补全零售商品属性，奖池 US$5,000。 线上开放报名/提交，具体资格以 Zindi 页面为准。","url":"https://zindi.africa/competitions/dischem-product-data-entichment-challenge","needCard":null,"el":"以 Zindi 页面为准"},{"id":130,"t":"BENIN Fongbe Tonal ASR Challenge","p":"Zindi","k":"events","s":"algorithm","v":"$5,000","amt":{"currency":"USD","value":5000,"kind":"cash_prize"},"dl":"2026-12-13T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"贝宁 Fongbe 声调语音识别挑战，低资源语言 ASR，奖池 US$5,000。 线上开放报名/提交，具体资格以 Zindi 页面为准。","url":"https://zindi.africa/competitions/frugal-tonal-asr-challenge-for-fongbe","needCard":null,"el":"以 Zindi 页面为准"},{"id":129,"t":"Underwater Vessel Noise Challenge","p":"Zindi","k":"events","s":"algorithm","v":"$5,000","amt":{"currency":"USD","value":5000,"kind":"cash_prize"},"dl":"2026-12-13T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"法国驻南非使馆支持的水下船舶噪声识别挑战，音频/声学机器学习，奖池 US$5,000。 线上开放报名/提交，具体资格以 Zindi 页面为准。","url":"https://zindi.africa/competitions/french-embassy-underwater-vessel-noise-challenge","needCard":null,"el":"以 Zindi 页面为准"},{"id":128,"t":"HOTOSM African Highway Segmentation Challenge","p":"Zindi","k":"events","s":"algorithm","v":"$2,500","amt":{"currency":"USD","value":2500,"kind":"cash_prize"},"dl":"2026-12-13T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"HOTOSM 非洲公路分割挑战，用卫星/遥感影像做道路提取，奖池 US$2,500。 线上开放报名/提交，具体资格以 Zindi 页面为准。","url":"https://zindi.africa/competitions/hotosm-african-highway-segmentation","needCard":null,"el":"以 Zindi 页面为准"},{"id":127,"t":"GenAI for Good Challenge: Cities Edition (Phase 1 Technical Assessment)","p":"Zindi","k":"events","s":"algorithm","v":"$40,000","amt":{"currency":"USD","value":40000,"kind":"cash_prize"},"dl":"2026-12-13T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"IEEE Humanitarian Technologies × UNDP 的生成式 AI 公益挑战·城市版，第一阶段技术评估，奖池 US$40,000。 线上开放报名/提交，具体资格以 Zindi 页面为准。","url":"https://zindi.africa/competitions/GenAI-for-Good-Challenge","needCard":null,"el":"以 Zindi 页面为准"},{"id":113,"t":"AI Vibeathon 2026: 24-Hour AI Hackathon","p":"DotRepo","k":"events","s":"hackathon","v":"₹100,000","amt":{"currency":"INR","value":100000,"kind":"cash_prize"},"dl":"2026-12-13T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"DotRepo 在 Unstop 举办的 线上 AI 黑客松。官方奖金 ₹100,000（约 ¥8,500）。报名/提交截止 2026-12-13；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/ai-vibeathon-2026-24-hour-ai-hackathon-dotrepo-1789431","needCard":null,"el":"以 Unstop 页面为准"},{"id":67,"t":"10 小时 AI 黑客松 @muShenzhen","p":"活动行 / muShenzhen","k":"events","s":"hackathon","v":"¥20,000","amt":{"currency":"CNY","value":20000,"kind":"cash_prize"},"dl":"2026-12-13T15:59:59.999Z","st":"open","tags":["官方","国内赛事","线下举办","有奖金","团队参赛"],"sum":"深圳线下 10 小时 AI 黑客松，12 月 13 日 09:30–19:00 举办，现金奖池 ¥20,000。活动行报名，官方未公布报名截止，额满即止。","url":"https://www.huodongxing.com/event/1889594556200","needCard":null,"el":"额满即止"},{"id":7,"t":"SH Hacks 2026","p":"LinkScape","k":"events","s":"hackathon","v":"免费参赛","amt":null,"dl":"2026-12-13T15:59:59.999Z","st":"open","tags":["免费参赛","团队参赛","线下举办","国内赛事","学生可参赛"],"sum":"SH Hacks 2026 是 LinkScape 主办的 48 小时黑客松（含 38 小时开发），上海 N1 现场与线上同步。【重要限制：仅面向大学以下在读学生，不是面向全民、大学生或在职开发者的公开赛。】免费参加；每人 99 元可退押金，退还条款公布后才开放收款，截至本次核验尚未开始收款。 挑战内容 四个主题加 Junior 少年组：可持续发展、教育、医","url":"https://shhacks.com/zh/","needCard":false,"el":null},{"id":141,"t":"Starlight Arena - AI Red Teaming Competition","p":"Unstop","k":"events","s":"hackathon","v":"$50,000","amt":{"currency":"USD","value":50000,"kind":"cash_prize"},"dl":"2026-12-14T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Parsewave 的 AI 红队挑战：用提示词攻破带工具的 AI Agent 规则，公共排行榜；免费、线上、个人参赛，奖池 US$50,000。 线上开放，具体资格以 Unstop 页面为准。","url":"https://unstop.com/hackathons/starlight-arena-ai-red-teaming-competition-starlight-arena-parsewave-ai-1824394","needCard":null,"el":"以 Unstop 页面为准"},{"id":122,"t":"AI Agent Development & Enhancement Hackathon","p":"Proton Solutions","k":"events","s":"hackathon","v":"₹24,000","amt":{"currency":"INR","value":24000,"kind":"cash_prize"},"dl":"2026-12-14T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Proton Solutions 在 Unstop 举办的 线上 AI 黑客松。官方奖金 ₹24,000（约 ¥2,040）。报名/提交截止 2026-12-14；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/ai-agent-development-enhancement-hackathon-proton-solutions-1829674","needCard":null,"el":"以 Unstop 页面为准"},{"id":15,"t":"Predict 2D Chemical Structures From Mass Spectra","p":"Enveda","k":"events","s":"contest","v":"$50,000","amt":{"currency":"USD","value":50000,"kind":"cash_prize"},"dl":"2026-12-14T15:59:59.999Z","st":"open","tags":["有奖金","团队参赛","线上举办","国际赛事"],"sum":"Kaggle 平台赛事，奖金 $50,000，报名/提交截止 2026-12-14。","url":"https://www.kaggle.com/competitions/enveda-CASMI26-molecule-id-mass-spectra?ref=mlcontests","needCard":false,"el":null},{"id":3,"t":"2026 AI For Good公益黑客松·秋季赛","p":"NPI恩派公益","k":"events","s":"hackathon","v":"¥1万","amt":{"currency":"CNY","value":10000,"kind":"cash_prize"},"dl":"2026-12-15T00:00:00Z","st":"open","tags":["免费参赛","团队参赛","有奖金","线下举办","国内赛事"],"sum":"别只卷模型和提效工具了。 你写的 Agent、RAG、多模态，也可以去解决真实社会问题。 恩派公益发起的 2026 AI For Good 公益黑客松·秋季赛问题征集中！ 春季赛已打磨 24 个 MVP。养老照护、残障融合、社区动物友好、社区环保、儿童与青少年……欢迎带真实问题或初步产品报名，一起探索AI for Good的无限可能。 不是所有 AI for","url":"https://hackertrip.space/hackathon/ht-2026-ai-for-good-71daacf3","needCard":false,"el":null},{"id":191,"t":"Datanova 2026 Global Data-Thon","p":"Swiss School of Management / Unstop","k":"events","s":"hackathon","v":"$1,000 / $500 / $250","amt":null,"dl":"2026-12-15T15:59:59.999Z","st":"open","tags":["官方","线上举办","学生可参赛","国际赛事","有奖金","新手友好"],"sum":"DataNova 2026 全球线上数据马拉松，围绕 AI 与数据驱动创新；2026-12-15 截止，需在官网注册并支付 ₹100 报名费。","url":"https://unstop.com/hackathons/datanova-2026-global-data-thon-swiss-school-of-management-rome-italy-1769646","needCard":null,"el":"全球学生/研究者/开发者；线上；₹100 报名费"},{"id":86,"t":"QNX Global Hackathon","p":"QNX","k":"events","s":"hackathon","v":"$50,000","amt":{"currency":"USD","value":50000,"kind":"cash_prize"},"dl":"2026-12-15T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"QNX 全球黑客松，12 月 15 日截止，官方奖池 $50,000。","url":"https://qnx.devpost.com/","needCard":null,"el":null},{"id":200,"t":"Silicon Valley Buildathon","p":"Silicon Hacks Team","k":"events","s":"hackathon","v":"$500 现金奖","amt":{"currency":"USD","value":500,"kind":"cash_prize"},"dl":"2026-12-16T15:59:59.999Z","st":"open","tags":["学生限定","线上举办","有奖金"],"sum":"面向学生的线上构建马拉松，把粗糙想法做成可运行原型；$500 现金奖，2026-12-16 12:45（GMT+8）截止，仅限学生。","url":"https://silicon-valley-buildathon.devpost.com/","needCard":null,"el":"Students only"},{"id":193,"t":"Adaptics - Open Innovation Hackathon","p":"MnM / Adaption Labs / Unstop","k":"events","s":"hackathon","v":"₹1,000 + 证书/周边","amt":{"currency":"INR","value":1000,"kind":"cash_prize"},"dl":"2026-12-22T15:59:59.999Z","st":"open","tags":["官方","线上举办","学生可参赛","国际赛事","有奖金","新手友好"],"sum":"MnM 主办、Adaption Labs 技术支持的开放创新黑客松，方向含 AI 在农村发展中的应用；2026-12-22 截止，线上。","url":"https://unstop.com/hackathons/adaptics-open-innovation-hackathon-makers-need-more-mnm-1823604","needCard":null,"el":"学生/开发者；线上"},{"id":192,"t":"Infriqa Design. Build. Operate. Challenge","p":"Infriqa / Unstop","k":"events","s":"hackathon","v":"全员 6 个月 Infriqa 免费；冠军 3 个月全 OpenAI 模型","amt":null,"dl":"2026-12-20T15:59:59.999Z","st":"open","tags":["官方","线上举办","学生可参赛","国际赛事","新手友好"],"sum":"Infriqa 的 AI 应用全生命周期挑战，线上，1–5 人；2026-12-05 报名截止、12-20 提交截止；所有参与者 6 个月 Infriqa 免费，冠军 3 个月全 OpenAI 模型访问。","url":"https://unstop.com/hackathons/infriqa-design-build-operate-challenge-infriqa-1829467","needCard":null,"el":"学生/开发者/AI/云工程师；1–5 人；线上"},{"id":190,"t":"Code-X-Novas Innovathon 2026 – National Software, AI Hackathon","p":"Code-X-Novas / Unstop","k":"events","s":"hackathon","v":"冠军每人 $1,000 Adaption credits","amt":{"currency":"USD","value":1000,"kind":"cash_prize"},"dl":"2026-12-20T15:59:59.999Z","st":"open","tags":["官方","线上举办","学生可参赛","国际赛事","有奖金","新手友好"],"sum":"Code-X-Novas 的全国软件/AI 创新黑客松，线上，1–3 人；2026-12-20 截止；冠军团队每人 $1,000 Adaption credits + 证书/实习机会。","url":"https://unstop.com/hackathons/code-x-novas-innovathon-2026-national-software-ai-hackathon-code-x-novas-1737822","needCard":null,"el":"学生；1–3 人；线上"},{"id":189,"t":"The Code Vibes Hackathon 2.0","p":"THE CODE VIBES / Unstop","k":"events","s":"hackathon","v":"₹5,000 / ₹3,000 / ₹2,000","amt":null,"dl":"2027-01-16T15:59:59.999Z","st":"open","tags":["官方","线上举办","学生可参赛","国际赛事","有奖金","新手友好"],"sum":"THE CODE VIBES 印度全国线上黑客松，赛道含 AI/ML、Web、App、网络安全；2027-01-16 截止，1–3 人，学生。","url":"https://unstop.com/hackathons/the-code-vibes-hackathon-20-the-code-vibes-1794889","needCard":null,"el":"印度学生；1–3 人；线上"},{"id":187,"t":"Nurn 2026 – National Innovation & Technology Challenge","p":"PSIT Kanpur / Unstop","k":"events","s":"hackathon","v":"证书（前三名）","amt":null,"dl":"2027-01-10T15:59:59.999Z","st":"open","tags":["官方","线上举办","学生可参赛","国际赛事","新手友好"],"sum":"PSIT Kanpur 的创新技术挑战，方向含 AI/ML、Web/App、自动化；2027-01-10 截止，印度学生，线上。","url":"https://unstop.com/hackathons/nurn-2026-national-innovation-technology-challenge-pranveer-singh-institute-of-technology-psit-kanpur-1817757","needCard":null,"el":"印度学生；线上"},{"id":185,"t":"Claude Build Challenge 2026","p":"SAGE University Bhopal / Unstop","k":"events","s":"hackathon","v":"证书（获奖者）","amt":null,"dl":"2026-12-25T15:59:59.999Z","st":"open","tags":["官方","线上举办","学生可参赛","国际赛事","新手友好"],"sum":"Claude AI / 生成式 AI / Prompt Engineering 在线知识竞赛，个人 MCQ；2026-12-25 截止，面向本科/研究生与开发者。","url":"https://unstop.com/hackathons/claude-build-challenge-2026-sage-university-bhopal-1821912","needCard":null,"el":"本科/研究生及技术爱好者；个人；线上"},{"id":183,"t":"National Research & Cloud Innovation Challenge Season 4 by 3SVK","p":"3SVK / Adaption Labs / Unstop","k":"events","s":"hackathon","v":"$500 Adaption credits/人 + 最佳 $100 cash","amt":null,"dl":"2026-12-20T15:59:59.999Z","st":"open","tags":["官方","线上举办","学生可参赛","国际赛事","有奖金","新手友好","报名送额度"],"sum":"3SVK 与 Adaption Labs 的云创新挑战 S4；线上，2026-12-20 截止，1–3 人；页面写明所有参与者通过 referral link 领 $500 Adaption credits，Top 3 每人 $1,000 credits。","url":"https://unstop.com/hackathons/cloud-innovation-challenge-jawaharlal-nehru-technological-university-jntuh-hyderabad-1652247","needCard":null,"el":"学生/开发者；线上；1–3 人"},{"id":182,"t":"HackTheFuture Hackathon","p":"BuildX / Unstop","k":"events","s":"hackathon","v":"₹30,000 奖池 + 每人 $100 Inkloom + $500 Adaption + $100 ASI credits","amt":null,"dl":"2027-01-04T15:59:59.999Z","st":"open","tags":["官方","线上举办","学生可参赛","国际赛事","有奖金","新手友好","报名送额度"],"sum":"BuildX 线上黑客松，每位参与者 $700 AI credits（$100 Inkloom + $500 Adaption + $100 ASI）；赛道含 Agentic AI、全栈产品工程；2026-12-25 至 2027-01-04，免费报名，1–4 人。","url":"https://unstop.com/hackathons/hackthefuture-hackathon-buildx-1839918","needCard":null,"el":"印度学生/开发者/设计师；线上；1–4 人；免费"},{"id":160,"t":"肾脏人工智能发现挑战：从星云到肾单位","p":"HeroX / KPMP","k":"events","s":"algorithm","v":"$100,000","amt":{"currency":"USD","value":100000,"kind":"cash_prize"},"dl":"2027-04-29T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"用 AI/计算机视觉在 KPMP 肾脏全切片活检图像中发现未识别模式；总奖金 US$100,000（5万/3万/2万），提交 2027-04-29 截止，线上。","url":"https://competehub.dev/zh/competitions/heroxkidneyai","needCard":null,"el":"以 HeroX 页面为准"},{"id":158,"t":"Cortensor 黑客松 #5","p":"DoraHacks","k":"events","s":"hackathon","v":"$1,150","amt":{"currency":"USD","value":1150,"kind":"cash_prize"},"dl":"2026-12-18T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"用 OpenMinion 0.1 Python SDK 构建可运行的工作代理，测试代理执行、模型、工具、权限、会话、记忆、任务与诊断；奖池 US$1,150，2026-12-18 截止，线上。","url":"https://competehub.dev/zh/competitions/dorahacks2418","needCard":null,"el":"以 DoraHacks 页面为准"},{"id":146,"t":"HackZ'26","p":"Unstop","k":"events","s":"hackathon","v":"₹1,83,000","amt":null,"dl":"2027-01-30T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"安娜大学 CEG CSEA 主办、Temenos 冠名、IBM 支持的国家级黑客松；两轮制，聚焦安全与 AI，总奖金 ₹1,83,000。 线上开放，具体资格以 Unstop 页面为准。","url":"https://unstop.com/hackathons/hackz26-computer-science-and-engineering-association-csea-ceg-anna-university-1776729","needCard":null,"el":"以 Unstop 页面为准"},{"id":145,"t":"Ghanex End-Of-Year Buildathon 2026","p":"Unstop","k":"events","s":"hackathon","v":"证书 + 实习/PPO 机会","amt":null,"dl":"2026-12-28T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Ghanex Tech 年终构建马拉松，设 AI/生成式 AI、软件开发、商业自动化赛道；奖励为证书、实习机会与潜在 PPO offer。 线上开放，具体资格以 Unstop 页面为准。","url":"https://unstop.com/hackathons/ghanex-end-of-year-buildathon-2026-ghanextech-1836017","needCard":null,"el":"以 Unstop 页面为准"},{"id":144,"t":"Build Setu 2026: National Prototype & AI Hackathon","p":"Unstop","k":"events","s":"hackathon","v":"证书 + 合作伙伴权益","amt":null,"dl":"2027-01-07T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Gyan Setu 的全国原型与 AI 黑客松，两轮制（想法 PPT → 可运行原型）；设冠军/亚军/季军证书与社区曝光，所有参与者获参与证书。 线上开放，具体资格以 Unstop 页面为准。","url":"https://unstop.com/hackathons/build-setu-2026-national-prototype-ai-hackathon-gyan-setu-1837448","needCard":null,"el":"以 Unstop 页面为准"},{"id":143,"t":"BuildWithBold India 2026 - National Hackathon","p":"Unstop","k":"events","s":"hackathon","v":"₹30,000 + $500 Adaption 额度","amt":null,"dl":"2027-01-07T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"BuildX 的全国黑客松，聚焦 Agentic AI 与全栈产品；前三名共享 ₹30,000，每位参与者送 .xyz/.cv 域名、US$100 Inkloom + US$500 Adaption AI 额度。 线上开放，具体资格以 Unstop 页面为准。","url":"https://unstop.com/hackathons/buildwithbold-india-2026-national-hackathon-buildx-1832178","needCard":null,"el":"以 Unstop 页面为准"},{"id":142,"t":"AWS Winter League 2026","p":"Unstop","k":"events","s":"hackathon","v":"$10,000","amt":{"currency":"USD","value":10000,"kind":"cash_prize"},"dl":"2026-12-25T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"AWS 冬季联赛，三阶段云开发挑战；总奖池 US$10,000，100 名优秀参与者各获最高 US$100 奖励。 线上开放，具体资格以 Unstop 页面为准。","url":"https://unstop.com/hackathons/aws-winter-league-2026-rajiv-gandhi-university-of-knowledge-technologies-rgukt-nuzvid-1820870","needCard":null,"el":"以 Unstop 页面为准"},{"id":140,"t":"Amazon ML Challenge 2026","p":"Unstop","k":"events","s":"hackathon","v":"₹2,25,000 + PPI","amt":null,"dl":"2027-01-30T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Amazon 机器学习挑战 2026，线上个人/团队赛；冠军 ₹1,00,000、亚军 ₹75,000，前 50 名获 Amazon Applied Scientist 实习 PPI。 线上开放，具体资格以 Unstop 页面为准。","url":"https://unstop.com/hackathons/crp-amazon-ml-challenge-2026-amazon-1743604","needCard":null,"el":"以 Unstop 页面为准"},{"id":137,"t":"Terminal 3 Build+Scale Agent Micro Grant","p":"DoraHacks","k":"events","s":"hackathon","v":"$1,800 + GCP 积分","amt":{"currency":"USD","value":1800,"kind":"cash_prize"},"dl":"2026-12-24T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Terminal 3 的 AI Agent 微资助：构建注重信任与隐私的 Agent，顶尖构建者获 US$1,800 微资助、GCP 积分与 T3 Agent 目录位。 线上开放，具体资格以 DoraHacks 页面为准。","url":"https://dorahacks.io/hackathon/t3-build-scale-grant","needCard":null,"el":"以 DoraHacks 页面为准"},{"id":134,"t":"Green Rising Methane Innovation Challenge","p":"Zindi","k":"events","s":"algorithm","v":"$10,000","amt":{"currency":"USD","value":10000,"kind":"cash_prize"},"dl":"2027-02-14T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Green Rising 甲烷创新挑战，用 AI/数据方法做甲烷监测与减排，奖池 US$10,000。 线上开放报名/提交，具体资格以 Zindi 页面为准。","url":"https://zindi.africa/competitions/green-rising-methane-innovation-challenge","needCard":null,"el":"以 Zindi 页面为准"},{"id":133,"t":"AI Agents for RAN Challenge","p":"Zindi","k":"events","s":"algorithm","v":"€30,000","amt":{"currency":"EUR","value":30000,"kind":"cash_prize"},"dl":"2027-02-05T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"ITU 发起的 AI Agents for RAN 挑战，用智能体优化无线接入网，奖池 €30,000。 线上开放报名/提交，具体资格以 Zindi 页面为准。","url":"https://zindi.africa/competitions/ai-agents-for-ran-challenge","needCard":null,"el":"以 Zindi 页面为准"},{"id":132,"t":"TelcoRetrieve Challenge: Unlocking Telco Knowledge","p":"Zindi","k":"events","s":"algorithm","v":"€25,000","amt":{"currency":"EUR","value":25000,"kind":"cash_prize"},"dl":"2027-01-13T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"ITU 电信知识检索挑战，RAG/信息检索方向，奖池 €25,000。 线上开放报名/提交，具体资格以 Zindi 页面为准。","url":"https://zindi.africa/competitions/telcoretrieve-challenge-unlocking-telco-knowledge","needCard":null,"el":"以 Zindi 页面为准"},{"id":126,"t":"AMD Global Physical AI Behavioral Safety Challenge","p":"Zindi","k":"events","s":"algorithm","v":"$10,000","amt":{"currency":"USD","value":10000,"kind":"cash_prize"},"dl":"2027-02-14T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"AMD 与 Zindi 的物理 AI 行为安全挑战，评估具身/物理 AI 系统的行为安全性；开放线上提交。 线上开放报名/提交，具体资格以 Zindi 页面为准。","url":"https://zindi.africa/competitions/amd-global-physical-ai-safety-challenge","needCard":null,"el":"以 Zindi 页面为准"},{"id":125,"t":"Clone Hackathon","p":"haX baby","k":"events","s":"hackathon","v":"₹180,000","amt":{"currency":"INR","value":180000,"kind":"cash_prize"},"dl":"2027-01-06T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"haX baby 在 Unstop 举办的 线上 AI 黑客松。官方奖金 ₹180,000（约 ¥15,300）。报名/提交截止 2027-01-06；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/clone-hackathon-hax-baby-1838869","needCard":null,"el":"以 Unstop 页面为准"},{"id":124,"t":"AI CodeStorm 2026","p":"Proton Solutions","k":"events","s":"hackathon","v":"₹24,000","amt":{"currency":"INR","value":24000,"kind":"cash_prize"},"dl":"2027-01-31T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Proton Solutions 在 Unstop 举办的 线上 AI 黑客松。官方奖金 ₹24,000（约 ¥2,040）。报名/提交截止 2027-01-31；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/ai-codestorm-2026-proton-solutions-1826401","needCard":null,"el":"以 Unstop 页面为准"},{"id":123,"t":"Finance Next Hackathon 2026","p":"Proton Solutions","k":"events","s":"hackathon","v":"₹24,000","amt":{"currency":"INR","value":24000,"kind":"cash_prize"},"dl":"2027-01-30T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Proton Solutions 在 Unstop 举办的 线上 AI 黑客松。官方奖金 ₹24,000（约 ¥2,040）。报名/提交截止 2027-01-30；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/finance-next-hackathon-2026-proton-solutions-1827472","needCard":null,"el":"以 Unstop 页面为准"},{"id":120,"t":"Project Jupyter","p":"Army Institute of technology, Pune","k":"events","s":"hackathon","v":"₹30,000","amt":{"currency":"INR","value":30000,"kind":"cash_prize"},"dl":"2027-03-10T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Army Institute of technology, Pune 在 Unstop 举办的 线上 AI 黑客松。官方奖金 ₹30,000（约 ¥2,550）。报名/提交截止 2027-03-10；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/project-jupyter-solutions-2k27-army-institute-of-technology-pune-1799762","needCard":null,"el":"以 Unstop 页面为准"},{"id":119,"t":"Pixels To Prognosis","p":"Indian Institute of Technology (IIT), Madras","k":"events","s":"hackathon","v":"₹35,000","amt":{"currency":"INR","value":35000,"kind":"cash_prize"},"dl":"2027-01-04T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Indian Institute of Technology (IIT), Madras 在 Unstop 举办的 线上 AI 黑客松。官方奖金 ₹35,000（约 ¥2,975）。报名/提交截止 2027-01-04；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/pixels-to-prognosis-iit-madras-1781358","needCard":null,"el":"以 Unstop 页面为准"},{"id":118,"t":"AI Vibeathon 1.0","p":"ECHO ENGINEERS","k":"events","s":"hackathon","v":"₹50,000","amt":{"currency":"INR","value":50000,"kind":"cash_prize"},"dl":"2026-12-19T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","线下举办","有奖金","团队参赛"],"sum":"ECHO ENGINEERS 在 Unstop 举办的 线上+线下 AI 黑客松。官方奖金 ₹50,000（约 ¥4,250）。报名/提交截止 2026-12-19；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/ai-vibeathon-2026-promptwars-echo-engineers-echo-engineers-1799092","needCard":null,"el":"以 Unstop 页面为准"},{"id":117,"t":"ActTrident AI Hackathon 2026","p":"ActTrident","k":"events","s":"hackathon","v":"₹65,000","amt":{"currency":"INR","value":65000,"kind":"cash_prize"},"dl":"2026-12-20T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"ActTrident 在 Unstop 举办的 线上 AI 黑客松。官方奖金 ₹65,000（约 ¥5,525）。报名/提交截止 2026-12-20；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/acttrident-ai-hackathon-2026-trident-shield-2026-acttrident-1830923","needCard":null,"el":"以 Unstop 页面为准"},{"id":116,"t":"NeuroHack","p":"Indian Institute of Technology (IIT), Madras","k":"events","s":"hackathon","v":"₹80,000","amt":{"currency":"INR","value":80000,"kind":"cash_prize"},"dl":"2027-01-06T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","线下举办","有奖金","团队参赛"],"sum":"Indian Institute of Technology (IIT), Madras 在 Unstop 举办的 线上+线下 AI 黑客松。官方奖金 ₹80,000（约 ¥6,800）。报名/提交截止 2027-01-06；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/neurohack-2027-iit-madras-1781449","needCard":null,"el":"以 Unstop 页面为准"},{"id":115,"t":"Bharat Academix Global Innovatex 2027","p":"Bharat Academix","k":"events","s":"hackathon","v":"₹90,200","amt":{"currency":"INR","value":90200,"kind":"cash_prize"},"dl":"2027-01-03T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Bharat Academix 在 Unstop 举办的 线上 AI 黑客松。官方奖金 ₹90,200（约 ¥7,667）。报名/提交截止 2027-01-03；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/bharat-academix-global-innovatex-2027-bharat-academix-1826250","needCard":null,"el":"以 Unstop 页面为准"},{"id":112,"t":"Seed Hackathon 2026","p":"SEED Global Education Services Private Limited","k":"events","s":"hackathon","v":"₹100,000","amt":{"currency":"INR","value":100000,"kind":"cash_prize"},"dl":"2026-12-22T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"SEED Global Education Services Private Limited 在 Unstop 举办的 线上 AI 黑客松。官方奖金 ₹100,000（约 ¥8,500）。报名/提交截止 2026-12-22；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/crp-seed-hackathon-2026-seed-global-education-services-private-limited-1798287","needCard":null,"el":"以 Unstop 页面为准"},{"id":111,"t":"India AI Open 2026: Free AI Talent Contest for Students and Engineers","p":"AccioJob","k":"events","s":"hackathon","v":"₹120,000","amt":{"currency":"INR","value":120000,"kind":"cash_prize"},"dl":"2026-12-26T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"AccioJob 在 Unstop 举办的 线上 AI 黑客松。官方奖金 ₹120,000（约 ¥10,200）。报名/提交截止 2026-12-26；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/india-ai-open-2026-free-ai-talent-contest-for-students-and-engineers-acciojob-1820502","needCard":null,"el":"以 Unstop 页面为准"},{"id":110,"t":"Winter Data Science Hackathon","p":"Gradient Learnings","k":"events","s":"hackathon","v":"₹150,000","amt":{"currency":"INR","value":150000,"kind":"cash_prize"},"dl":"2027-01-03T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Gradient Learnings 在 Unstop 举办的 线上 AI 黑客松。官方奖金 ₹150,000（约 ¥12,750）。报名/提交截止 2027-01-03；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/winter-data-science-hackathon-gradient-learnings-1839499","needCard":null,"el":"以 Unstop 页面为准"},{"id":109,"t":"Incursion 2027 24-Hour National Level Hackathon","p":"Dr. DY Patil Institute of Technology","k":"events","s":"hackathon","v":"₹200,000","amt":{"currency":"INR","value":200000,"kind":"cash_prize"},"dl":"2027-01-31T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","线下举办","有奖金","团队参赛"],"sum":"Dr. DY Patil Institute of Technology 在 Unstop 举办的 线上+线下 AI 黑客松。官方奖金 ₹200,000（约 ¥17,000）。报名/提交截止 2027-01-31；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/incursion-2027-24-hour-national-level-hackathon-dr-dy-patil-institute-of-technology-1806016","needCard":null,"el":"以 Unstop 页面为准"},{"id":107,"t":"TrueFoundry Forge-a-thon | Techfest, IIT Bombay 2026-27","p":"Indian Institute of Technology (IIT), Bombay","k":"events","s":"hackathon","v":"₹245,000","amt":{"currency":"INR","value":245000,"kind":"cash_prize"},"dl":"2026-12-18T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","线下举办","有奖金","团队参赛"],"sum":"Indian Institute of Technology (IIT), Bombay 在 Unstop 举办的 线上+线下 AI 黑客松。官方奖金 ₹245,000（约 ¥20,825）。报名/提交截止 2026-12-18；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/truefoundry-forge-a-thon-techfest-iit-bombay-2026-27-techfest-iit-bombay-1819296","needCard":null,"el":"以 Unstop 页面为准"},{"id":106,"t":"Hack Uttar Pradesh 2026","p":"Riwa Creatives","k":"events","s":"hackathon","v":"₹415,000","amt":{"currency":"INR","value":415000,"kind":"cash_prize"},"dl":"2027-01-17T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","线下举办","有奖金","团队参赛"],"sum":"Riwa Creatives 在 Unstop 举办的 线上+线下 AI 黑客松。官方奖金 ₹415,000（约 ¥35,275）。报名/提交截止 2027-01-17；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/hack-uttar-pradesh-2026-riwa-creatives-1817499","needCard":null,"el":"以 Unstop 页面为准"},{"id":104,"t":"LightHouse - Hackathon","p":"Chandigarh University (CU), Ajitgarh, Punjab","k":"events","s":"hackathon","v":"₹510,000","amt":{"currency":"INR","value":510000,"kind":"cash_prize"},"dl":"2027-01-10T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","线下举办","有奖金","团队参赛"],"sum":"Chandigarh University (CU), Ajitgarh, Punjab 在 Unstop 举办的 线上+线下 AI 黑客松。官方奖金 ₹510,000（约 ¥43,350）。报名/提交截止 2027-01-10；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/lighthouse-hackathon-chandigarh-university-cu-ajitgarh-punjab-1809486","needCard":null,"el":"以 Unstop 页面为准"},{"id":103,"t":"K Hacks 4.0","p":"Anna University (AU), Chennai","k":"events","s":"hackathon","v":"₹600,000","amt":{"currency":"INR","value":600000,"kind":"cash_prize"},"dl":"2026-12-18T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Anna University (AU), Chennai 在 Unstop 举办的 线上 AI 黑客松。官方奖金 ₹600,000（约 ¥51,000）。报名/提交截止 2026-12-18；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/k-hacks-40-anna-university-au-chennai-1772496","needCard":null,"el":"以 Unstop 页面为准"},{"id":102,"t":"Galuxium Nexus V3: The Global AI, Autonomous Systems & Venture SaaS Championship","p":"Galuxium","k":"events","s":"hackathon","v":"₹1,500,000","amt":{"currency":"INR","value":1500000,"kind":"cash_prize"},"dl":"2027-07-31T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Galuxium 在 Unstop 举办的 线上 AI 黑客松。官方奖金 ₹1,500,000（约 ¥127,500）。报名/提交截止 2027-07-31；具体资格与赛题以 Unstop 官方页为准。","url":"https://unstop.com/hackathons/galuxium-nexus-v3-the-global-ai-autonomous-systems-venture-saas-championship-galuxium-1800395","needCard":null,"el":"以 Unstop 页面为准"},{"id":101,"t":"Teens in AI Global Challenge 2027","p":"Teens in AI","k":"events","s":"hackathon","v":"证书/奖品待公布","amt":null,"dl":"2027-02-15T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","团队参赛"],"sum":"Teens in AI 2027 全球挑战赛，2027-02-15 截止，面向青少年；官方未公开现金奖，奖励以页面为准。","url":"https://teens-in-ai.devpost.com/","needCard":null,"el":null},{"id":99,"t":"Build with AI - PICO Space Program","p":"XR Bootcamp","k":"events","s":"hackathon","v":"$50,000","amt":{"currency":"USD","value":50000,"kind":"cash_prize"},"dl":"2027-02-01T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"PICO 空间程序 AI 黑客松，2027-02-01 截止，官方奖池 $50,000。仅限美国/加拿大（除魁北克）/欧盟/欧洲经济区/英国/瑞士/土耳其 18+，中国用户不能个人报名。","url":"https://pico-space-program.devpost.com/","needCard":null,"el":null},{"id":97,"t":"HACKRISE'26","p":"Mulearn MBCCET","k":"events","s":"hackathon","v":"₹1,000 + 证书","amt":{"currency":"INR","value":1000,"kind":"cash_prize"},"dl":"2027-01-31T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"HACKRISE 2026 线上赛，2027-01-31 截止，官方奖池 ₹1,000 + 证书。","url":"https://hackrise-26.devpost.com/","needCard":null,"el":null},{"id":96,"t":"Twilio Voice AI Hackathon","p":"Twilio","k":"events","s":"hackathon","v":"$30,000","amt":{"currency":"USD","value":30000,"kind":"cash_prize"},"dl":"2027-01-25T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Twilio 语音 AI 黑客松，2027-01-25 截止，官方奖池 $30,000。","url":"https://twilio.devpost.com/","needCard":null,"el":null},{"id":93,"t":"Cloud9 x JetBrains: Sky's The Limit Hackathon 2026","p":"Cloud9","k":"events","s":"hackathon","v":"$25,000","amt":{"currency":"USD","value":25000,"kind":"cash_prize"},"dl":"2027-01-12T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Cloud9 × JetBrains“Sky's The Limit”黑客松，2027-01-12 截止，官方奖池 $25,000。","url":"https://cloud9.devpost.com/","needCard":null,"el":null},{"id":92,"t":"Open Agentic Web Challenge","p":"Cognizant","k":"events","s":"hackathon","v":"$10,000 + Mozilla credits","amt":{"currency":"USD","value":10000,"kind":"cash_prize"},"dl":"2027-01-11T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Cognizant 开放 Agentic Web 挑战赛，2027-01-11 截止，官方奖池 $10,000，另设 Mozilla credits。","url":"https://cognizant-agenticweb.devpost.com/","needCard":null,"el":null},{"id":91,"t":"GenHacks","p":"Shail & Sharaf","k":"events","s":"hackathon","v":"CAD 1,050 + credits","amt":{"currency":"CAD","value":1050,"kind":"cash_prize"},"dl":"2026-12-26T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"GenHacks 线上黑客松，12 月 26 日截止，官方奖池 CAD 1,050，另设 credits。","url":"https://genhacks-open.devpost.com/","needCard":null,"el":null},{"id":90,"t":"SLAY HACKS","p":"cite & slayy","k":"events","s":"hackathon","v":"$4,500","amt":{"currency":"USD","value":4500,"kind":"cash_prize"},"dl":"2026-12-25T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"SLAY HACKS 2026，12 月 25 日截止。Devpost 顶部标 $4,500，页面正文另写 $5,000，本条目采用 $4,500。","url":"https://slayy-hacks.devpost.com/","needCard":null,"el":null},{"id":89,"t":"Codegeist 2026: Build with context. Ship with confidence.","p":"Atlassian","k":"events","s":"hackathon","v":"$120,000","amt":{"currency":"USD","value":120000,"kind":"cash_prize"},"dl":"2026-12-22T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Atlassian Codegeist 2026，主题为“带着上下文构建、带着信心交付”，12 月 22 日截止，官方奖池 $120,000。","url":"https://codegeist2026.devpost.com/","needCard":null,"el":null},{"id":88,"t":"Arbiter Hacks V1","p":"Arbiter","k":"events","s":"hackathon","v":"$7,800 + credits","amt":{"currency":"USD","value":7800,"kind":"cash_prize"},"dl":"2026-12-21T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Arbiter Hacks V1，12 月 21 日截止，官方奖池 $7,800，另设 credits。","url":"https://arbiter-hacks-v1.devpost.com/","needCard":null,"el":null},{"id":87,"t":"AI Agents for Founders Challenge — HETIC 2026","p":"HETIC","k":"events","s":"hackathon","v":"€1,000","amt":{"currency":"EUR","value":1000,"kind":"cash_prize"},"dl":"2026-12-18T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"HETIC 面向创始人的 AI Agent 挑战赛，12 月 18 日截止，官方奖池 €1,000。","url":"https://ai-agents-founders-hetic-26.devpost.com/","needCard":null,"el":null},{"id":77,"t":"2026 高德空间智能开发者大赛 · 探图者计划","p":"魔搭 ModelScope / 高德","k":"events","s":"hackathon","v":"奖励待公布","amt":null,"dl":"2026-12-27T15:59:59.999Z","st":"open","tags":["官方","国内赛事","线上举办","团队参赛"],"sum":"高德空间智能开发者大赛·探图者计划，12 月 27 日 23:59 截止。官方奖励栏当前显示 0，未公开现金奖，具体奖励以赛事页为准。","url":"https://modelscope.cn/events/443/%E6%AF%94%E8%B5%9B%E4%BB%8B%E7%BB%8D","needCard":null,"el":"以魔搭赛事页为准"},{"id":76,"t":"第二届国际工程智能大赛 · 工程智能图模 CAD+","p":"阿里云天池","k":"events","s":"algorithm","v":"¥100,000","amt":{"currency":"CNY","value":100000,"kind":"cash_prize"},"dl":"2027-02-15T15:59:59.999Z","st":"open","tags":["官方","国内赛事","线上举办","有奖金","团队参赛"],"sum":"第二届国际工程智能大赛 CAD+ 赛题，赛道总奖金 ¥100,000（两个赛题各 ¥50,000）。报名与初赛截止 2027-02-15，复赛至 2027-03-12。","url":"https://tianchi.aliyun.com/competition/entrance/532537","needCard":null,"el":"以天池页面为准"},{"id":75,"t":"知乎知学堂大模型挑战赛 · 复杂表格识别","p":"阿里云天池","k":"events","s":"algorithm","v":"¥20,000","amt":{"currency":"CNY","value":20000,"kind":"cash_prize"},"dl":"2026-12-31T15:59:59.999Z","st":"open","tags":["官方","国内赛事","线上举办","有奖金","团队参赛","提供算力"],"sum":"阿里云天池复杂表格识别赛，2026-08-07 至 12-31，奖金 ¥20,000，已有 3,099 支团队参赛。","url":"https://tianchi.aliyun.com/competition/entrance/532510","needCard":null,"el":"以天池页面为准"},{"id":74,"t":"2026 Bittensor Global Hackathon","p":"HackQuest","k":"events","s":"hackathon","v":"$17,000","amt":{"currency":"USD","value":17000,"kind":"cash_prize"},"dl":"2027-01-12T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛"],"sum":"Bittensor 全球黑客松，2026-11-27 至 2027-01-12。三条赛道奖金 $11,000 / $3,000 / $3,000，合计 $17,000。","url":"https://www.hackquest.io/zh-cn/hackathons/2026-Bittensor-Global-Hackathon","needCard":null,"el":"以 HackQuest 页面为准"},{"id":73,"t":"自适应智能挑战（Adaptive Intelligence Challenge）","p":"HackCulture","k":"events","s":"hackathon","v":"₹300,000","amt":{"currency":"INR","value":300000,"kind":"cash_prize"},"dl":"2026-12-21T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","有奖金","团队参赛","报名送额度"],"sum":"HackCulture 自适应智能挑战，12 月 21 日截止。奖金 ₹300,000（现金 + 信用额度）。","url":"https://competehub.dev/zh/competitions/hackculture_hackathons_adaptive_intelligence_challenge","needCard":null,"el":"以官方页为准"},{"id":68,"t":"FlagOS 开放计算全球挑战赛 S2","p":"魔搭 ModelScope / FlagOS","k":"events","s":"algorithm","v":"¥200万","amt":{"currency":"CNY","value":2000000,"kind":"cash_prize"},"dl":"2026-12-31T15:59:59.999Z","st":"open","tags":["官方","国内赛事","线上举办","有奖金","团队参赛","提供算力"],"sum":"魔搭社区 FlagOS 开放计算全球挑战赛第二季，总奖池 ¥200 万。两大赛道：SGLang 框架算子多芯片性能优化、面壁大模型推理吞吐优化。12 月 31 日截止。","url":"https://modelscope.cn/events/342/FlagOS%E5%BC%80%E6%94%BE%E8%AE%A1%E7%AE%97%E5%85%A8%E7%90%83%E6%8C%91%E6%88%98%E8%B5%9BS2","needCard":null,"el":"以魔搭赛事页为准"},{"id":211,"t":"The Pokémon Company - PTCG AI Battle Challenge Playground","p":"Kaggle","k":"events","s":"algorithm","v":"前五名每人任选 Kaggle 周边","amt":null,"dl":"2027-01-08T15:59:59.999Z","st":"open","tags":["Kaggle","宝可梦","强化学习","游戏AI","周边"],"sum":"Kaggle 宝可梦卡牌 AI 对战模拟赛：训练一个 AI agent 参加宝可梦 TCG 对战；2026-09-29 开赛，2027-01-01 报名截止，2027-01-08 最终提交；前五名每人任选 Kaggle 周边。","url":"https://www.kaggle.com/competitions/the-pokemon-company-ptcg-ai-battle-challenge-playground","needCard":null,"el":"Kaggle account"},{"id":210,"t":"Generalist Gaming Agent","p":"Kaggle","k":"events","s":"algorithm","v":"$50,000（16k/12k/9k/7k/6k）","amt":{"currency":"USD","value":50000,"kind":"cash_prize"},"dl":"2027-03-01T15:59:59.999Z","st":"open","tags":["Kaggle","Agent","游戏AI","Code Competition","美元奖金"],"sum":"Kaggle 研究型 Code Competition：构建一个离线 agent，在 32 款浏览器游戏、10 个类型中通用游玩；2026-11-23 开赛，2027-02-22 报名截止，2027-03-01 最终提交；总奖池 $50,000。","url":"https://www.kaggle.com/competitions/generalist-gaming-agent","needCard":null,"el":"Kaggle account; teams allowed"},{"id":209,"t":"Minefesto 2K27","p":"Devfolio / Minefesto","k":"events","s":"hackathon","v":"奖品待公布","amt":null,"dl":"2027-02-14T15:59:59.999Z","st":"open","tags":["线下","印度","学生","AI","区块链","免费"],"sum":"印度加尔各答 36 小时线下学生黑客松，四大赛道含 AI 与 Blockchain；2027-02-13 至 02-14，1–4 人，免费，奖品待公布。","url":"https://minefesto2k27.devfolio.co/","needCard":null,"el":"Students, 1-4 people"},{"id":208,"t":"Techacks 5.0","p":"Devfolio / Chitkara University","k":"events","s":"hackathon","v":"₹6 lakh（约 ¥5.1 万）","amt":null,"dl":"2027-01-16T15:59:59.999Z","st":"open","tags":["线下","印度","MLH","AI Agents","18+","免费"],"sum":"印度 Chitkara University 24 小时线下黑客松，MLH 2027 成员赛；7 条赛道含 AI Agents、Robotics/IoT、Healthcare 等；2027-01-15 至 01-16，18+，2–4 人，免费；奖池 ₹6 lakh，报名截止 2027-01-10。","url":"https://techacks05.devfolio.co/","needCard":null,"el":"18+, 2-4 people"},{"id":207,"t":"haxfinity","p":"Devfolio / XTHRON","k":"events","s":"hackathon","v":"奖品待公布 + 参与证书","amt":null,"dl":"2027-01-04T15:59:59.999Z","st":"open","tags":["线下","印度","AI/ML","学生","免费"],"sum":"印度喀拉拉邦 24 小时线下黑客松（XTHRON ’27），设开放创新、AI/ML、社会公益三条赛道；2027-01-03 至 01-04，学生可参加，2–4 人，免费，奖品待公布。","url":"https://haxfinity.devfolio.co/","needCard":null,"el":"Students, 2-4 people"},{"id":206,"t":"ETHChiangmai & Longevity Hackathon 2026","p":"Devfolio / ETHChiangmai","k":"events","s":"hackathon","v":"10,000 USDT","amt":null,"dl":"2026-12-27T15:59:59.999Z","st":"open","tags":["线下","泰国","Web3","AI","长寿科技","免费"],"sum":"泰国清迈线下黑客松，Web3 × AI × 长寿科技；总奖池 10,000 USDT，分 PayFi & RWA 等四条赛道，所有赛道欢迎 AI；2026-12-26 至 12-27，1–4 人，免费报名。","url":"https://chiangmai.devfolio.co/","needCard":null,"el":"1-4 people"},{"id":205,"t":"Dark Factory Hackathon","p":"Starfield Labs / LabLab","k":"events","s":"hackathon","v":"$3,500 奖池（总榜 750/500/250 + 小模型 1,000/600/400）","amt":{"currency":"USD","value":3500,"kind":"cash_prize"},"dl":"2026-12-22T15:59:59.999Z","st":"open","tags":["线上","多智能体","小模型","全球","18+","免费"],"sum":"Starfield Labs × BAND 线上多智能体黑客松：用至少 3 个 coding agent 组成“暗工厂”，从规划、构建到自测交付一个完整应用；2026-12-14 至 12-21，12-22 01:00（GMT+8）截止；总奖池 $3,500，其中 $2,000 专给小模型构建。","url":"https://starfieldlabs.ai/ai-hackathons/dark-factory-hackathon","needCard":null,"el":"18+, 1-6 people, worldwide"},{"id":204,"t":"Ultimate AI Game Hackathon","p":"Starfield Labs / LabLab","k":"events","s":"hackathon","v":"PS5 Pro + GTA VI（冠军队每人）+ 完赛证书","amt":null,"dl":"2027-02-01T15:59:59.999Z","st":"open","tags":["线上","AI游戏","全球","18+","免费"],"sum":"Starfield Labs（原 LabLab.ai）线上 AI 游戏黑客松：用 AI 完成游戏开发全流程，任意引擎/模型，1–6 人；2026-11-30 至 2027-01-31，2027-02-01 06:59（GMT+8）截止；冠军队每人 PS5 Pro + GTA VI，提交即得参与证书。","url":"https://starfieldlabs.ai/ai-hackathons/ultimate-ai-game-hackathon","needCard":null,"el":"18+, 1-6 people, worldwide"},{"id":203,"t":"Women in Data 2026","p":"women in data","k":"events","s":"hackathon","v":"€500 现金 + 10 个特别表彰","amt":{"currency":"EUR","value":500,"kind":"cash_prize"},"dl":"2026-12-18T15:59:59.999Z","st":"open","tags":["线上","大学生","数据科学","AI","女性"],"sum":"全球线上数据/AI 黑客松，主题「Building real-world AI systems that drive impact」；设医疗、经济赋能、数据产品、负责任 AI 四条赛道；€500 现金（250/150/100）+ 10 个特别表彰；2026-12-15 至 12-18，大学生可报名，提交即将开放。","url":"https://women-in-data-2026.devpost.com/","needCard":null,"el":"College students only"},{"id":199,"t":"AccessED Hacks","p":"AccessEDnpo","k":"events","s":"hackathon","v":"$225 现金奖","amt":{"currency":"USD","value":225,"kind":"cash_prize"},"dl":"2026-12-21T15:59:59.999Z","st":"open","tags":["学生限定","线上举办","有奖金","教育"],"sum":"面向学生的线上教育无障碍黑客松，构建消除语言、能力、连接或成本障碍的学习工具；$225 现金奖，2026-12-21 06:00（GMT+8）截止，仅限学生。","url":"https://accessed-hacks.devpost.com/","needCard":null,"el":"Students only"},{"id":26,"t":"Build an Agent That Plays New Browser Games","p":"GARC (Generalist Agent Research Collective)","k":"events","s":"contest","v":"$50,000","amt":{"currency":"USD","value":50000,"kind":"cash_prize"},"dl":"2027-03-01T15:59:59.999Z","st":"open","tags":["有奖金","团队参赛","线上举办","国际赛事"],"sum":"Kaggle 平台赛事，奖金 $50,000，报名/提交截止 2027-03-01。","url":"https://www.kaggle.com/competitions/generalist-gaming-agent?ref=mlcontests","needCard":false,"el":null},{"id":25,"t":"Santa 2026: Write Short Programs To Solve Arithmetic Puzzles","p":"Kaggle","k":"events","s":"contest","v":"$50,000","amt":{"currency":"USD","value":50000,"kind":"cash_prize"},"dl":"2027-01-28T15:59:59.999Z","st":"open","tags":["有奖金","团队参赛","线上举办","国际赛事"],"sum":"Kaggle 平台赛事，奖金 $50,000，报名/提交截止 2027-01-28。","url":"https://www.kaggle.com/competitions/santa-2026?ref=mlcontests","needCard":false,"el":null},{"id":24,"t":"Build Autonomous Agent Harnesses for Physical Engineering","p":"Google","k":"events","s":"contest","v":"$400,000","amt":{"currency":"USD","value":400000,"kind":"cash_prize"},"dl":"2027-01-05T15:59:59.999Z","st":"open","tags":["有奖金","团队参赛","线上举办","国际赛事"],"sum":"Kaggle 平台赛事，奖金 $400,000，报名/提交截止 2027-01-05。","url":"https://www.kaggle.com/competitions/physical-engineerings-last-exam?ref=mlcontests","needCard":false,"el":null},{"id":20,"t":"Optimise Quantum Circuits","p":"Google Quantum AI","k":"events","s":"contest","v":"$150,000","amt":{"currency":"USD","value":150000,"kind":"cash_prize"},"dl":"2027-01-20T15:59:59.999Z","st":"open","tags":["有奖金","团队参赛","线上举办","国际赛事"],"sum":"Kaggle 平台赛事，奖金 $150,000，报名/提交截止 2027-01-20。","url":"https://www.kaggle.com/competitions/google-verifiable-quantum-circuit-compilation?ref=mlcontests","needCard":false,"el":null},{"id":19,"t":"Optimal Square Packing","p":"Kaggle","k":"events","s":"contest","v":"$50,000","amt":{"currency":"USD","value":50000,"kind":"cash_prize"},"dl":"2027-07-18T15:59:59.999Z","st":"open","tags":["有奖金","团队参赛","线上举办","国际赛事"],"sum":"Kaggle 平台赛事，奖金 $50,000，报名/提交截止 2027-07-18。","url":"https://www.kaggle.com/competitions/squares-in-squares?ref=mlcontests","needCard":false,"el":null},{"id":18,"t":"Identify Which LLM Generated Text Samples","p":"Kaggle","k":"events","s":"contest","v":"$50,000","amt":{"currency":"USD","value":50000,"kind":"cash_prize"},"dl":"2027-01-13T15:59:59.999Z","st":"open","tags":["有奖金","团队参赛","线上举办","国际赛事"],"sum":"Kaggle 平台赛事，奖金 $50,000，报名/提交截止 2027-01-13。","url":"https://www.kaggle.com/competitions/name-that-llm?ref=mlcontests","needCard":false,"el":null},{"id":17,"t":"NFL Big Data Bowl 2027","p":"The National Football League","k":"events","s":"contest","v":"$100,000","amt":{"currency":"USD","value":100000,"kind":"cash_prize"},"dl":"2027-01-06T15:59:59.999Z","st":"open","tags":["有奖金","团队参赛","线上举办","国际赛事"],"sum":"Kaggle 平台赛事，奖金 $100,000，报名/提交截止 2027-01-06。","url":"https://www.kaggle.com/competitions/nfl-big-data-bowl-2027?ref=mlcontests","needCard":false,"el":null},{"id":13,"t":"Predict Cross-sectional Equity Returns","p":"Crunch Capital","k":"events","s":"contest","v":"$52,000","amt":{"currency":"USD","value":52000,"kind":"cash_prize"},"dl":"2026-12-31T15:59:59.999Z","st":"open","tags":["有奖金","团队参赛","线上举办","国际赛事"],"sum":"CrunchDAO 平台赛事，奖金 $52,000，报名/提交截止 2026-12-31。","url":"https://hub.crunchdao.com/competitions/datacrunch-2?ref=mlcontests","needCard":false,"el":null},{"id":11,"t":"AIY HACK LEAGUE 全球青年AI创客马拉松","p":"AIY HACK LEAGUE","k":"events","s":"hackathon","v":"证书+孵化机会","amt":null,"dl":"2026-12-21T15:59:00Z","st":"open","tags":["免费参赛","团队参赛","有奖金","线上举办","国内赛事","学生可参赛"],"sum":"AIY HACK LEAGUE，全球青年AI创客马拉松，由全球AI领域的先行者名校、AI学术机构与头部科技企业联合发起、命题并认证，是一个面向青少年的AI原生创造平台。AIY采用项目制学习。不设编程门槛，也不需要计算机背景——而是学生能否借助AI这个创造工具，去做一个真实、具体的落地项目。学生从自己热爱的领域出发，在从做中学、手脑并用的过程中，完整经历：发现","url":"https://www.webloom.cn/api/s/AIY_2027","needCard":false,"el":null},{"id":9,"t":"Antler Sprint: Shanghai Edition（Antler 上海四周创业冲刺营）","p":"Antler","k":"events","s":"hackathon","v":"$150K","amt":null,"dl":"2026-12-23T15:59:59.999Z","st":"open","tags":["免费参赛","团队参赛","有奖金","线下举办","国内赛事","提供算力"],"sum":"项目简介 Antler Sprint: Shanghai Edition 是全球早期风投 Antler 首次在中国举办的创业冲刺营：在上海进行为期 4 周的全职线下冲刺，面向打造下一代全球科技公司的创始人，主题是把前沿技术带向全球。 你将获得 现金投资：冲刺结束时获得 15 万美元（其中 10 万美元换 10% 股权，5 万美元为无估值上限 SAFE，含 M","url":"https://content.antler.co/china-sprint","needCard":false,"el":null},{"id":2,"t":"雾客松 2027（WAKEATHON）重庆跨年 AI 黑客松","p":"极客Dao","k":"events","s":"hackathon","v":"¥20万","amt":{"currency":"CNY","value":200000,"kind":"cash_prize"},"dl":"2027-01-10T15:59:00Z","st":"open","tags":["免费参赛","团队参赛","有奖金","线下举办","国内赛事","学生可参赛"],"sum":"雾客松（WAKEATHON 2027）是一场在重庆举办的跨年 AI 黑客松，主题「WAKE UP WITH AI」。赛事于 2027 年 1 月 22 日-24 日落地重庆来福士，「客松」系列赛事之一，与苏客松、西客松、成客松跨城联动，汇聚全国 AI 创造者在山雾之城跨年共创。 挑战内容 开放式命题：围绕「WAKE UP WITH AI」主题，不限技术栈、不","url":"https://hackertrip.space/hackathon/ht-2027","needCard":false,"el":null},{"id":174,"t":"InnovateHER Hackathon: Girls Who Code","p":"Girls Who Code / Devpost","k":"events","s":"hackathon","v":"非现金奖（5 项，含 Best AI Project $100 Artstrio credits）","amt":null,"dl":"2026-12-13T15:59:59.999Z","st":"open","tags":["官方","线上举办","学生可参赛","国际赛事","新手友好"],"sum":"Girls Who Code 线上黑客松，设女性健康、教育、安全、倡导四大赛道；可用 AI 工具，Best AI Project 获 $100 Artstrio credits；2026-12-13 截止，13+ 学生。","url":"https://hackathon-girls-who-code.devpost.com/","needCard":null,"el":"13+ 学生；全球（标准例外除外）"},{"id":22,"t":"PhyRC 2027: Robot-Assisted Dressing in Simulation","p":"Hello Robot","k":"events","s":"contest","v":"无现金奖","amt":null,"dl":"2026-12-16T11:59:00Z","st":"open","tags":["免费参赛","团队参赛","线上举办","国际赛事"],"sum":"Codabench 平台赛事，奖金 无现金奖，报名/提交截止 2026-12-15。","url":"https://www.codabench.org/competitions/18366/","needCard":false,"el":null},{"id":179,"t":"InnovArt 2027: Art and Technology Hack Day","p":"Binnovative / Devpost","k":"events","s":"hackathon","v":"非现金奖（14 项，含 $1,000 Adaption credits）","amt":null,"dl":"2027-01-02T15:59:59.999Z","st":"open","tags":["官方","线上举办","学生可参赛","国际赛事","新手友好"],"sum":"Binnovative 线上艺术科技黑客松，方向含机器学习/AI、3D、音视频、数据可视化等；设 Adaption AI Application Award（每位团队成员 $1,000 credits）；2027-01-02 截止，13+ 学生。","url":"https://innovart2027.devpost.com/","needCard":null,"el":"13+ 学生；全球（标准例外除外）"},{"id":178,"t":"305 CodeFest Edition December 2026","p":"COLORSTACK at FIU / Devpost","k":"events","s":"hackathon","v":"非现金奖（4 项，含 LLM Gemma Challenge）","amt":null,"dl":"2026-12-31T15:59:59.999Z","st":"open","tags":["官方","线上举办","线下举办","学生可参赛","国际赛事","新手友好"],"sum":"FIU 学生社团办的 305 CodeFest，Session A 线下、Session B 线上；设 LLM Gemma Challenge、MLH、Kaggle 等挑战；2026-12-31 截止，学生。","url":"https://305codefestdec2026.devpost.com/","needCard":null,"el":"学生；Session A 线下，Session B 线上"},{"id":177,"t":"UrbanForge: Engineering Tomorrow's Cities","p":"GlobalInnovationLeague / Devpost","k":"events","s":"hackathon","v":"$0（5 个非现金奖项）","amt":null,"dl":"2026-12-28T15:59:59.999Z","st":"open","tags":["官方","线上举办","学生可参赛","国际赛事","新手友好"],"sum":"GlobalInnovationLeague 线上城市创新赛，方向含 AI & Automation、韧性城市、可持续交通等；2026-12-28 截止；奖金区为 $0，5 个奖项。","url":"https://urbanforge.devpost.com/","needCard":null,"el":"学生；全球（标准例外除外）"},{"id":176,"t":"STEM For Tomorrow","p":"GlobalInnovationLeague / Devpost","k":"events","s":"hackathon","v":"$0（7 个非现金奖项）","amt":null,"dl":"2026-12-19T15:59:59.999Z","st":"open","tags":["官方","线上举办","学生可参赛","国际赛事","新手友好"],"sum":"GlobalInnovationLeague 线上 STEM 学生赛，设计算机/AI、工程、生物医疗、环境等方向；2026-12-19 截止；奖金区为 $0，7 个奖项。","url":"https://stem-for-tomorrow.devpost.com/","needCard":null,"el":"学生；全球（标准例外除外）"},{"id":175,"t":"Innovate for Impact","p":"GlobalInnovationLeague / Devpost","k":"events","s":"hackathon","v":"$0（8 个非现金奖项）","amt":null,"dl":"2026-12-18T15:59:59.999Z","st":"open","tags":["官方","线上举办","学生可参赛","国际赛事","新手友好"],"sum":"GlobalInnovationLeague 线上学生创新赛，设 AI & Technology、工程、教育、开放创新等方向；2026-12-18 截止；奖金区为 $0，8 个奖项。","url":"https://innovate-for-impact-32265.devpost.com/","needCard":null,"el":"学生；全球（标准例外除外）"},{"id":159,"t":"2026“AI生成世界”——AI图像图形技术创新大赛","p":"中国图像图形学会","k":"events","s":"algorithm","v":"证书/奖项·无现金","amt":null,"dl":"2026-12-31T15:59:59.999Z","st":"open","tags":["官方","国内赛事","线上举办","学生可参赛","免费参赛"],"sum":"中国图像图形学会主办，设 AI 生成图像、AI 生成视频双赛道；面向全国高校在校大学生，报名至 2026-12-31，作品分场次提交；设一、二、三等奖及成功参赛奖（无现金奖金信息）。","url":"https://mp.weixin.qq.com/s/o-aOCFojeiY-hn6vy60Emw","needCard":null,"el":"全国高校在校大学生"},{"id":157,"t":"飞桨学习赛：文档图像摩尔纹消除","p":"百度飞桨 AI Studio","k":"events","s":"algorithm","v":"学习赛·无现金奖","amt":null,"dl":"2030-12-31T15:59:59.999Z","st":"open","tags":["官方","国内赛事","线上举办","新手友好","提供算力"],"sum":"文档图像摩尔纹去除，图像复原练手赛。 飞桨学习赛长期开放（页面标注至 2030-12-31），无现金奖，适合练手/积累证书；需使用飞桨框架，具体以 AI Studio 页面为准。","url":"https://aistudio.baidu.com/aistudio/competition/detail/787/0/introduction","needCard":null,"el":"以 AI Studio 页面为准"},{"id":156,"t":"飞桨学习赛：手写文字擦除","p":"百度飞桨 AI Studio","k":"events","s":"algorithm","v":"学习赛·无现金奖","amt":null,"dl":"2030-12-31T15:59:59.999Z","st":"open","tags":["官方","国内赛事","线上举办","新手友好","提供算力"],"sum":"手写文字擦除，文档图像修复练手赛。 飞桨学习赛长期开放（页面标注至 2030-12-31），无现金奖，适合练手/积累证书；需使用飞桨框架，具体以 AI Studio 页面为准。","url":"https://aistudio.baidu.com/aistudio/competition/detail/786/0/introduction","needCard":null,"el":"以 AI Studio 页面为准"},{"id":155,"t":"飞桨学习赛：水印智能消除","p":"百度飞桨 AI Studio","k":"events","s":"algorithm","v":"学习赛·无现金奖","amt":null,"dl":"2030-12-31T15:59:59.999Z","st":"open","tags":["官方","国内赛事","线上举办","新手友好","提供算力"],"sum":"图像水印智能去除，计算机视觉练手赛。 飞桨学习赛长期开放（页面标注至 2030-12-31），无现金奖，适合练手/积累证书；需使用飞桨框架，具体以 AI Studio 页面为准。","url":"https://aistudio.baidu.com/aistudio/competition/detail/785/0/introduction","needCard":null,"el":"以 AI Studio 页面为准"},{"id":154,"t":"飞桨学习赛：文档检测优化","p":"百度飞桨 AI Studio","k":"events","s":"algorithm","v":"学习赛·无现金奖","amt":null,"dl":"2030-12-31T15:59:59.999Z","st":"open","tags":["官方","国内赛事","线上举办","新手友好","提供算力"],"sum":"百度网盘文档边缘检测，OCR/文档分析练手赛。 飞桨学习赛长期开放（页面标注至 2030-12-31），无现金奖，适合练手/积累证书；需使用飞桨框架，具体以 AI Studio 页面为准。","url":"https://aistudio.baidu.com/aistudio/competition/detail/784/0/introduction","needCard":null,"el":"以 AI Studio 页面为准"},{"id":153,"t":"飞桨学习赛：能源 AI 挑战赛——异常检测","p":"百度飞桨 AI Studio","k":"events","s":"algorithm","v":"学习赛·无现金奖","amt":null,"dl":"2030-12-31T15:59:59.999Z","st":"open","tags":["官方","国内赛事","线上举办","新手友好","提供算力"],"sum":"电池安全/智慧能源异常检测，时序异常检测练手赛。 飞桨学习赛长期开放（页面标注至 2030-12-31），无现金奖，适合练手/积累证书；需使用飞桨框架，具体以 AI Studio 页面为准。","url":"https://aistudio.baidu.com/aistudio/competition/detail/782/0/introduction","needCard":null,"el":"以 AI Studio 页面为准"},{"id":152,"t":"飞桨学习赛：黄斑中央凹定位（GAMMA 任务二）","p":"百度飞桨 AI Studio","k":"events","s":"algorithm","v":"学习赛·无现金奖","amt":null,"dl":"2030-12-31T15:59:59.999Z","st":"open","tags":["官方","国内赛事","线上举办","新手友好","提供算力"],"sum":"眼底图像黄斑中央凹定位，医学关键点检测练手赛。 飞桨学习赛长期开放（页面标注至 2030-12-31），无现金奖，适合练手/积累证书；需使用飞桨框架，具体以 AI Studio 页面为准。","url":"https://aistudio.baidu.com/aistudio/competition/detail/806/0/introduction","needCard":null,"el":"以 AI Studio 页面为准"},{"id":151,"t":"飞桨学习赛：视杯视盘分割（GAMMA 任务三）","p":"百度飞桨 AI Studio","k":"events","s":"algorithm","v":"学习赛·无现金奖","amt":null,"dl":"2030-12-31T15:59:59.999Z","st":"open","tags":["官方","国内赛事","线上举办","新手友好","提供算力"],"sum":"眼底图像视杯/视盘分割，医学影像分割练手赛。 飞桨学习赛长期开放（页面标注至 2030-12-31），无现金奖，适合练手/积累证书；需使用飞桨框架，具体以 AI Studio 页面为准。","url":"https://aistudio.baidu.com/aistudio/competition/detail/805/0/introduction","needCard":null,"el":"以 AI Studio 页面为准"},{"id":95,"t":"Code for Humanity","p":"nill","k":"events","s":"hackathon","v":"5 个非现金奖","amt":null,"dl":"2027-01-15T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","团队参赛"],"sum":"Code for Humanity 公益编程赛，2027-01-15 截止，设 5 个非现金奖。","url":"https://code-for-humanity.devpost.com/","needCard":null,"el":null},{"id":94,"t":"Syntax Summit","p":"Student Organization","k":"events","s":"hackathon","v":"6 个非现金奖","amt":null,"dl":"2027-01-14T15:59:59.999Z","st":"open","tags":["官方","国际赛事","线上举办","团队参赛"],"sum":"Syntax Summit 线上赛，2027-01-14 截止，设 6 个非现金奖。","url":"https://syntax-summit.devpost.com/","needCard":null,"el":null},{"id":23,"t":"Predict Cognitive Outcomes from Digital Clock Drawings","p":"Sage Bionetworks","k":"events","s":"contest","v":"无现金奖","amt":null,"dl":"2027-02-17T15:59:59.999Z","st":"open","tags":["免费参赛","团队参赛","线上举办","国际赛事"],"sum":"Synapse 平台赛事，奖金 无现金奖，报名/提交截止 2027-02-17。","url":"https://www.synapse.org/Synapse:syn68634259/wiki/633407","needCard":false,"el":null}];
+
+/* 分类元数据 */
+const CAT = {
+  api:     { label:'API 福利', tile:'linear-gradient(135deg,#2F5BFF,#6C8CFF)', glow:'#2F5BFF', icon:'<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>' },
+  events:  { label:'赛事',     tile:'linear-gradient(135deg,#7C3AED,#C084FC)', glow:'#7C3AED', icon:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>' },
+  products:{ label:'产品推荐', tile:'linear-gradient(135deg,#059669,#34D399)', glow:'#059669', icon:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>' },
+  news:    { label:'科技资讯', tile:'linear-gradient(135deg,#D97706,#FBBF24)', glow:'#D97706', icon:'<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9h4"/><path d="M18 14h-8M15 18h-5M10 6h8v4h-8V6Z"/>' }
+};
+const SUB = { hackathon:'黑客松', algorithm:'算法赛', contest:'竞赛', aigc:'AIGC 创作赛', long:'长期额度', short:'限时福利' };
+const CUR = { CNY:'¥', USD:'$', INR:'₹', EUR:'€', GBP:'£', JPY:'¥', KRW:'₩' };
+const KIND = { cash_prize:'现金奖', benefit_value:'额度' };
+const TABS = [['all','全部'],['api','API 福利'],['events','赛事'],['products','产品推荐'],['news','科技资讯']];
+
+const state = { tab:'all', q:'', sort:'deadline', f:{ noCard:false, cash:false, soon:false, long:false }, shown:9 };
+
+/* ---------- 工具函数 ---------- */
+const $ = (s, r=document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const days = d => d ? Math.ceil((new Date(d) - Date.now()) / 864e5) : null;
+const fmtDate = d => { if(!d) return '长期有效'; const x = new Date(d); return `${x.getMonth()+1}月${x.getDate()}日`; };
+const fmtAmount = a => !a ? '' : (CUR[a.currency] || a.currency + ' ') + Number(a.value).toLocaleString('en-US');
+const svg = (inner, cls='') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+const tile = k => `<span class="tile" style="background:${CAT[k].tile};--tg:${CAT[k].glow}">${svg(CAT[k].icon)}</span>`;
+
+/* ---------- 过滤与排序 ---------- */
+function matches(item, ignoreTab){
+  if(!ignoreTab && state.tab !== 'all' && item.k !== state.tab) return false;
+  const d = days(item.dl);
+  if(state.f.noCard && item.needCard !== false) return false;
+  if(state.f.cash && !(item.amt && item.amt.kind === 'cash_prize')) return false;
+  if(state.f.soon && !(d !== null && d >= 0 && d <= 7)) return false;
+  if(state.f.long && item.dl) return false;
+  if(state.q){
+    const hay = (item.t + ' ' + item.p + ' ' + item.v + ' ' + (item.tags||[]).join(' ') + ' ' + item.sum).toLowerCase();
+    if(!hay.includes(state.q.toLowerCase())) return false;
+  }
+  return true;
+}
+function sorted(list){
+  const arr = [...list];
+  if(state.sort === 'deadline') arr.sort((a,b) => (a.dl ? days(a.dl) : 9999) - (b.dl ? days(b.dl) : 9999));
+  else if(state.sort === 'far') arr.sort((a,b) => (b.dl ? days(b.dl) : -1) - (a.dl ? days(a.dl) : -1));
+  else arr.sort((a,b) => a.p.localeCompare(b.p));
+  return arr;
+}
+
+/* ---------- 卡片渲染 ---------- */
+function cardHTML(item, i){
+  const d = days(item.dl), hot = d !== null && d <= 3, soon = d !== null && d <= 7;
+  const left = d === null ? '' : d < 0 ? '<span class="left hot">已截止</span>' : `<span class="left${hot ? ' hot' : ''}">剩 ${d} 天</span>`;
+  const value = item.amt
+    ? `<div class="value"><b>${esc(fmtAmount(item.amt))}</b><span>${esc(KIND[item.amt.kind] || '额度')}</span></div>`
+    : `<div class="value is-text"><span>${esc(item.v)}</span></div>`;
+  const tags = (item.tags || []).slice(0, 3).map(t => `<span class="tag">${esc(t)}</span>`).join('');
+  return `<li class="reveal" style="--i:${Math.min(i,8)}">
+    <article class="card" data-id="${item.id}" tabindex="0" role="button" aria-label="${esc(item.t)}">
+      <i class="beam"></i>
+      <div class="card-top">${tile(item.k)}<span class="cat-label"><b>${esc(SUB[item.s] || CAT[item.k].label)}</b>${esc(CAT[item.k].label)}</span><span class="status"><i></i>进行中</span></div>
+      <h3>${esc(item.t)}</h3>
+      <p class="platform">${esc(item.p)}</p>
+      ${value}
+      <div class="tags">${tags}</div>
+      <div class="card-foot">
+        <span class="deadline">${svg('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>')}<span>${item.dl ? '截止 ' + fmtDate(item.dl) : '长期有效'}</span></span>${left}
+        <span class="go"><span>看详情</span>${svg('<path d="M7 17 17 7M9 7h8v8"/>')}</span>
+      </div>
+    </article></li>`;
+}
+/* ---------- 卡片渲染 ---------- */
+/* paintGrid：真正往网格里写内容。
+   renderGrid：包一层。opts.swap 时先让网格整体淡出 150ms 再换内容——切分类 / 筛选 / 排序用；
+   打字搜索不传 swap，否则每敲一个字都要等一下。 */
+let swapTimer = 0;
+function paintGrid(){
+  const list = sorted(DATA.filter(i => matches(i)));
+  const shown = list.slice(0, state.shown);
+  $('#countLine').innerHTML = `<b>${list.length}</b> 条档案${state.tab !== 'all' ? ' · ' + CAT[state.tab].label : ''}${state.q ? ' · 关键词「' + esc(state.q) + '」' : ''}`;
+  $('#grid').innerHTML = shown.length ? shown.map(cardHTML).join('')
+    : `<li class="empty">${svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>')}<b>没有匹配的档案</b><p>${state.tab === 'products' || state.tab === 'news' ? '本地种子库里还没有这个类目的数据，线上库有；换个分类或清掉筛选条件看看。' : '换个关键词，或清掉筛选条件。'}</p><button class="btn" type="button" id="emptyReset"><span>重置筛选</span></button></li>`;
+  $('#moreBtn').hidden = list.length <= state.shown;
+  $('#emptyReset')?.addEventListener('click', resetAll);
+  observeReveal();
+  bindCards();
+}
+function renderGrid(opts){
+  const g = $('#grid');
+  clearTimeout(swapTimer);
+  if (opts && opts.swap && !g.classList.contains('swap-out')){
+    g.classList.add('swap-out');
+    swapTimer = setTimeout(() => { g.classList.remove('swap-out'); paintGrid(); }, 150);
+    return;
+  }
+  g.classList.remove('swap-out');
+  paintGrid();
+}
+function resetAll(){
+  state.q = ''; state.tab = 'all'; state.shown = 9; state.f = { noCard:false, cash:false, soon:false, long:false };
+  $('#toolInput').value = ''; $('#heroInput').value = '';
+  document.querySelectorAll('#filterPop input').forEach(i => i.checked = false);
+  syncTabs(); syncFilterCount(); renderGrid({ swap:true });
+}
+
+/* ---------- Tab 指示条 ---------- */
+function buildTabs(){
+  $('#tabs').insertAdjacentHTML('beforeend', TABS.map(([v,l]) => `<button type="button" role="tab" data-tab="${v}" aria-selected="${v === state.tab}">${l}</button>`).join(''));
+  $('#tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if(b) setTab(b.dataset.tab); });
+}
+function syncTabs(){
+  const btn = $(`#tabs button[data-tab="${state.tab}"]`);
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b === btn));
+  const ind = $('#tabInd');
+  if(btn){ ind.style.left = btn.offsetLeft + 'px'; ind.style.width = btn.offsetWidth + 'px'; }
+  document.querySelectorAll('.site-nav button[data-tab]').forEach(b => b.setAttribute('aria-current', b.dataset.tab === state.tab));
+}
+function setTab(v){ state.tab = v; state.shown = 9; syncTabs(); renderGrid({ swap:true }); }
+
+/* ---------- 揭示动效 ---------- */
+let io;
+function observeReveal(){
+  io?.disconnect();
+  io = new IntersectionObserver(entries => entries.forEach(e => { if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold:.12, rootMargin:'0px 0px -40px' });
+  document.querySelectorAll('.reveal:not(.in)').forEach(el => io.observe(el));
+}
+function countUp(){
+  document.querySelectorAll('[data-count]').forEach(el => {
+    const to = +el.dataset.count, t0 = performance.now(), dur = 1100;
+    const tick = now => { const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3); el.textContent = Math.round(to * e); if(p < 1) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
+}
+
+/* ---------- 卡片光标聚光 ---------- */
+function bindCards(){
+  document.querySelectorAll('.card').forEach(card => {
+    card.addEventListener('pointermove', e => { const r = card.getBoundingClientRect(); card.style.setProperty('--mx', (e.clientX - r.left) + 'px'); card.style.setProperty('--my', (e.clientY - r.top) + 'px'); });
+    card.addEventListener('click', () => openDrawer(+card.dataset.id));
+    card.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); openDrawer(+card.dataset.id); } });
+  });
+}
+
+/* ---------- 抽屉 ---------- */
+function openDrawer(id){
+  const it = DATA.find(x => x.id === id); if(!it) return;
+  const d = days(it.dl);
+  $('#drawerTile').style.background = CAT[it.k].tile;
+  $('#drawerTile').innerHTML = svg(CAT[it.k].icon);
+  $('#drawerCat').innerHTML = `<b>${esc(SUB[it.s] || CAT[it.k].label)}</b>${esc(CAT[it.k].label)}`;
+  $('#drawerBody').innerHTML = `
+    <h2 id="drawerTitle">${esc(it.t)}</h2>
+    <div class="drawer-meta"><span class="status"><i></i>进行中</span>${(it.tags||[]).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
+    <div class="drawer-value">${it.amt ? `<b>${esc(fmtAmount(it.amt))}</b><span>${esc(KIND[it.amt.kind] || '额度')} · ${esc(it.v)}</span>` : `<b style="font-size:17px">${esc(it.v)}</b>`}</div>
+    <dl class="facts">
+      <div><dt>平台</dt><dd>${esc(it.p)}</dd></div>
+      <div><dt>截止</dt><dd>${it.dl ? esc(fmtDate(it.dl)) + (d !== null && d >= 0 ? ` · 剩 ${d} 天` : '') : '长期有效'}</dd></div>
+      <div><dt>参与资格</dt><dd>${esc(it.el || '以官方页面为准')}</dd></div>
+      <div><dt>绑卡要求</dt><dd>${it.needCard === false ? '免绑卡' : it.needCard === true ? '需绑卡' : '未核实'}</dd></div>
+    </dl>
+    <div class="drawer-sec"><h3>内容摘要</h3><p>${esc(it.sum)}</p></div>
+    <div class="drawer-sec"><h3>领取与核验</h3><p>以官方页面当日展示为准。点「打开官方入口」可直达来源，条件或额度有变化时以官方说明优先。</p></div>`;
+  $('#official').href = it.url || '#';
+  $('#official').classList.toggle('is-off', !it.url);
+  $('#official').querySelector('span').textContent = it.url ? '打开官方入口' : '官方入口待核实';
+  [...$('#drawerBody').children].forEach((el, i) => el.style.setProperty('--i', i));   /* 逐段浮现的错峰序号 */
+  $('#drawer').classList.add('open'); $('#scrim').classList.add('open');
+  document.body.style.overflow = 'hidden';
+  setTimeout(() => $('#drawerClose').focus(), 60);
+}
+function closeDrawer(){ $('#drawer').classList.remove('open'); if(!$('#palette').classList.contains('open')) $('#scrim').classList.remove('open'); document.body.style.overflow = ''; }
+
+/* ---------- 命令面板 ---------- */
+let palIdx = 0, palItems = [];
+function openPalette(q){
+  $('#palette').classList.add('open'); $('#scrim').classList.add('open');
+  document.body.style.overflow = 'hidden';
+  $('#palInput').value = q || ''; renderPalette((q || '').trim()); setTimeout(() => $('#palInput').focus(), 40);
+}
+function closePalette(){ $('#palette').classList.remove('open'); if(!$('#drawer').classList.contains('open')) $('#scrim').classList.remove('open'); document.body.style.overflow = ''; }
+function renderPalette(q){
+  const list = sorted(DATA.filter(i => { if(!q) return true; const hay = (i.t + ' ' + i.p + ' ' + i.v + ' ' + (i.tags||[]).join(' ')).toLowerCase(); return hay.includes(q.toLowerCase()); })).slice(0, 12);
+  palItems = list; palIdx = 0;
+  if(!list.length){ $('#palList').innerHTML = '<div class="pal-empty">没有匹配的档案，换个关键词试试。</div>'; return; }
+  let html = '', last = '';
+  list.forEach((it, i) => {
+    if(it.k !== last){ last = it.k; html += `<div class="pal-group">${CAT[it.k].label}</div>`; }
+    html += `<div class="pal-item" role="option" data-i="${i}" aria-selected="${i === 0}">${tile(it.k)}<span class="t"><b>${esc(it.t)}</b><span>${esc(it.p)} · ${it.dl ? '截止 ' + fmtDate(it.dl) : '长期有效'}</span></span><em>${esc(it.amt ? fmtAmount(it.amt) : '')}</em></div>`;
+  });
+  $('#palList').innerHTML = html;
+}
+function palSelect(i){
+  palIdx = (i + palItems.length) % palItems.length;
+  document.querySelectorAll('.pal-item').forEach((el, n) => { el.setAttribute('aria-selected', n === palIdx); if(n === palIdx) el.scrollIntoView({ block:'nearest' }); });
+}
+
+/* ---------- 截止雷达 ---------- */
+function renderRadar(){
+  const groups = [
+    { key:'3d',   label:'3 天内',   hot:true,  test:d => d !== null && d >= 0 && d <= 3,  count:15 },
+    { key:'7d',   label:'7 天内',   test:d => d !== null && d > 3 && d <= 7,             count:16 },
+    { key:'30d',  label:'30 天内',  test:d => d !== null && d > 7 && d <= 30,            count:44 },
+    { key:'far',  label:'更远',     test:d => d !== null && d > 30,                     count:35 },
+    { key:'long', label:'长期有效', test:d => d === null,                               count:25 }
+  ];
+  $('#radarGroups').innerHTML = groups.map((g, gi) => {
+    const rows = DATA.filter(it => g.test(days(it.dl))).sort((a,b) => (a.dl ? days(a.dl) : 0) - (b.dl ? days(b.dl) : 0)).slice(0, 3);
+    return `<div class="radar-group reveal${g.hot ? ' hot' : ''}" style="--i:${gi}">
+      <div class="group-head"><b>${g.label}</b><span>${g.count} 条</span></div>
+      ${rows.length ? rows.map(it => { const d = days(it.dl); return `<div class="radar-row" data-id="${it.id}" tabindex="0" role="button">
+        <time>${it.dl ? fmtDate(it.dl) : '长期'}</time>
+        <span class="t"><b>${esc(it.t)}</b><span>${esc(it.p)} · ${esc(SUB[it.s] || CAT[it.k].label)}</span></span>
+        <span class="v">${esc(it.amt ? fmtAmount(it.amt) : it.v)}</span>
+        ${d === null ? '<span class="left">长期</span>' : `<span class="left${d <= 3 ? ' hot' : ''}">剩 ${d} 天</span>`}
+      </div>`; }).join('') : '<div class="radar-row" style="cursor:default"><time>—</time><span class="t"><b>抽样数据里没有这一档</b><span>线上完整库有 ' + g.count + ' 条</span></span><span class="v"></span><span class="left">—</span></div>'}
+    </div>`;
+  }).join('');
+  document.querySelectorAll('.radar-row[data-id]').forEach(r => {
+    r.addEventListener('click', () => openDrawer(+r.dataset.id));
+    r.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); openDrawer(+r.dataset.id); } });
+  });
+}
+
+/* ---------- 其它交互 ---------- */
+function syncFilterCount(){
+  const n = Object.values(state.f).filter(Boolean).length;
+  const el = $('#filterCount'); el.hidden = n === 0; el.textContent = n;
+}
+let toastTimer;
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200); }
+function bindMisc(){
+  /* 顶栏浅色态 */
+  const hero = $('#top');
+  new IntersectionObserver(([e]) => $('#head').classList.toggle('is-light', !e.isIntersecting), { threshold:0, rootMargin:'-64px 0px 0px 0px' }).observe(hero);
+  /* 主视觉视差：地平线跟着指针轻微位移 */
+  const cover = $('#cover');
+  if(cover){
+    cover.addEventListener('pointermove', e => { const r = cover.getBoundingClientRect(); cover.style.setProperty('--px', ((e.clientX - r.left) / r.width - .5).toFixed(3)); cover.style.setProperty('--py', ((e.clientY - r.top) / r.height - .5).toFixed(3)); });
+    cover.addEventListener('pointerleave', () => { cover.style.setProperty('--px', 0); cover.style.setProperty('--py', 0); });
+  }
+  /* 首屏搜索框 → 命令面板 */
+  const hs = $('#hsearch');
+  if(hs) hs.addEventListener('submit', e => { e.preventDefault(); openPalette($('#hsearchInput').value); });
+  /* 磁吸按钮 */
+  document.querySelectorAll('.magnetic').forEach(el => {
+    el.addEventListener('pointermove', e => { const r = el.getBoundingClientRect(); el.style.transform = `translate(${(e.clientX - r.left - r.width/2) * .18}px,${(e.clientY - r.top - r.height/2) * .18}px)`; });
+    el.addEventListener('pointerleave', () => { el.style.transform = ''; });
+  });
+  /* 导航 */
+  document.querySelectorAll('.site-nav button[data-tab]').forEach(b => b.addEventListener('click', () => { setTab(b.dataset.tab); $('#browse').scrollIntoView({ behavior:'smooth' }); }));
+  /* 快捷 chip → 直接套筛选 */
+  document.querySelectorAll('[data-quick]').forEach(c => c.addEventListener('click', () => {
+    const k = c.dataset.quick; state.f = { noCard:false, cash:false, soon:false, long:false }; state.f[k] = true;
+    document.querySelectorAll('#filterPop input').forEach(i => i.checked = state.f[i.dataset.f]);
+    syncFilterCount(); state.shown = 9; renderGrid({ swap:true }); $('#browse').scrollIntoView({ behavior:'smooth' });
+  }));
+  /* 工具栏搜索 / 排序 / 筛选 */
+  $('#toolInput').addEventListener('input', e => { state.q = e.target.value.trim(); state.shown = 9; renderGrid(); });
+  $('#sortSel').addEventListener('change', e => { state.sort = e.target.value; renderGrid({ swap:true }); });
+  $('#filterBtn').addEventListener('click', e => { e.stopPropagation(); const open = !$('#filterPop').classList.contains('open'); $('#filterPop').classList.toggle('open', open); $('#filterBtn').setAttribute('aria-expanded', open); });
+  $('#filterPop').addEventListener('click', e => e.stopPropagation());
+  document.addEventListener('click', () => { $('#filterPop').classList.remove('open'); $('#filterBtn').setAttribute('aria-expanded', 'false'); });
+  document.querySelectorAll('#filterPop input').forEach(i => i.addEventListener('change', () => { state.f[i.dataset.f] = i.checked; syncFilterCount(); state.shown = 9; renderGrid({ swap:true }); }));
+  $('#filterReset').addEventListener('click', () => { document.querySelectorAll('#filterPop input').forEach(i => i.checked = false); state.f = { noCard:false, cash:false, soon:false, long:false }; syncFilterCount(); renderGrid({ swap:true }); });
+  $('#filterDone').addEventListener('click', () => $('#filterPop').classList.remove('open'));
+  $('#moreBtn').addEventListener('click', () => { state.shown += 6; renderGrid(); });
+  /* 浮层 */
+  $('#scrim').addEventListener('click', () => { closeDrawer(); closePalette(); });
+  $('#drawerClose').addEventListener('click', closeDrawer);
+  $('#openPalette').addEventListener('click', openPalette);
+  $('#copyLink').addEventListener('click', () => { navigator.clipboard?.writeText(location.href).catch(() => {}); toast('链接已复制'); });
+  $('#palInput').addEventListener('input', e => renderPalette(e.target.value.trim()));
+  $('#palList').addEventListener('click', e => { const el = e.target.closest('.pal-item'); if(el){ closePalette(); openDrawer(palItems[+el.dataset.i].id); } });
+  document.addEventListener('keydown', e => {
+    if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'){ e.preventDefault(); $('#palette').classList.contains('open') ? closePalette() : openPalette(); return; }
+    if(e.key === 'Escape'){ closeDrawer(); closePalette(); $('#filterPop').classList.remove('open'); return; }
+    if($('#palette').classList.contains('open')){
+      if(e.key === 'ArrowDown'){ e.preventDefault(); palSelect(palIdx + 1); }
+      else if(e.key === 'ArrowUp'){ e.preventDefault(); palSelect(palIdx - 1); }
+      else if(e.key === 'Enter' && palItems[palIdx]){ e.preventDefault(); const id = palItems[palIdx].id; closePalette(); openDrawer(id); }
+    }
+  });
+  /* 主题切换：只切内容区，Hero 始终深色 */
+  $('#themeBtn').addEventListener('click', () => { const d = document.documentElement.dataset.theme === 'dark'; document.documentElement.dataset.theme = d ? 'light' : 'dark'; toast(d ? '内容区：浅色' : '内容区：深色'); });
+  /* 占位按钮 */
+  document.querySelectorAll('[data-toast]').forEach(el => el.addEventListener('click', e => { e.preventDefault(); toast(el.dataset.toast); }));
+  /* 截止雷达轨道进度 */
+  const radar = $('#radar');
+  const onScroll = () => { const r = radar.getBoundingClientRect(), vh = innerHeight; const p = Math.max(0, Math.min(1, (vh * .55 - r.top) / r.height)); radar.style.setProperty('--p', p.toFixed(3)); };
+  addEventListener('scroll', onScroll, { passive:true }); onScroll();
+}
+
+/* ---------- 初始化 ---------- */
+function initTape(){
+  const rows = sorted(DATA).slice(0, 10).map(it => {
+    const amt = it.amt ? fmtAmount(it.amt) : '';
+    return `<li><time>${it.dl ? fmtDate(it.dl) : '长期'}</time><span>${esc(it.t)}</span>${amt && !it.t.includes(amt) ? `<em>${esc(amt)}</em>` : ''}</li>`;
+  }).join('');
+  $('#tape').innerHTML = rows + rows; /* 复制一份做无缝滚动 */
+}
+
+/* ---------- 标题逐字入场 ---------- */
+function splitTitle(){
+  const h1 = $('#heroTitle'); const node = h1.firstChild;
+  if(!node || node.nodeType !== 3) return;
+  const frag = document.createDocumentFragment();
+  [...node.textContent].forEach((ch, i) => { const s = document.createElement('span'); s.className = 'char'; s.style.setProperty('--i', i); s.textContent = ch === ' ' ? '\u00A0' : ch; frag.appendChild(s); });
+  h1.replaceChild(frag, node);
+}
+
+/* ---------- 主视觉：截止地平线 ---------- */
+function initHorizon(){
+  const stage = $('#hzStage'), cv = $('#hz'), card = $('#hzCard');
+  if(!stage || !cv) return;
+  const ctx = cv.getContext('2d');
+  const DAY = 864e5, NOW = Date.now(), SPAN = 90;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const toCNY = a => !a ? 0 : a.value * ({ CNY:1, USD:7.1, INR:0.085 }[a.currency] || 1);
+
+  /* 数据 → 柱：按天分桶，同一天按价值排序后向上堆叠 */
+  const rows = DATA.map(it => ({ it, days: it.dl ? (new Date(it.dl).getTime() - NOW) / DAY : null }));
+  const dated = rows.filter(r => r.days !== null);
+  const buckets = new Map();
+  dated.forEach(r => { const k = Math.max(-1, Math.min(SPAN, Math.round(r.days))); if(!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(r); });
+  const cols = [];
+  buckets.forEach((list, day) => {
+    list.sort((a, b) => toCNY(b.it.amt) - toCNY(a.it.amt));
+    list.forEach((r, i) => cols.push({ r, day, stack:i, n:list.length }));
+  });
+  rows.filter(r => r.days === null).forEach((r, i) => cols.push({ r, day:null, stack:i, long:true }));
+
+  /* 顶部统计用真实数据 */
+  const soon = dated.filter(r => r.days <= 7).length;
+  const cash = DATA.filter(it => it.amt && it.amt.kind === 'cash_prize').length;
+  const statEls = document.querySelectorAll('.hstats b');
+  if(statEls[0]) statEls[0].dataset.count = DATA.length;
+  if(statEls[1]) statEls[1].dataset.count = soon;
+  if(statEls[2]) statEls[2].dataset.count = cash;
+  if(typeof countUp === 'function') countUp();
+
+  let W = 0, H = 0, dpr = 1, worldW = 0, dayW = 0, hy = 0, pan = 0, vel = 0;
+  let dragging = false, lastX = 0, moved = 0, ptrX = null, lock = null, focus = null, filter = 'all', raf = 0, alive = true;
+
+  function layout(){
+    W = stage.clientWidth; H = stage.clientHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    worldW = W * 1.55;
+    dayW = (worldW * 0.9 - 44) / SPAN;
+    hy = H - 96;
+    const maxH = hy - 56;
+    cols.forEach(c => {
+      c.w = c.long ? 4 : Math.max(4, Math.min(dayW * 0.62, 14));
+      c.x = c.long ? worldW * 0.955 + (c.stack % 3) * 7 : Math.max(8, 44 + c.day * dayW);
+      const v = toCNY(c.r.it.amt);
+      const bonus = v > 0 ? Math.min(1, Math.log10(1 + v) / 6) * 120 : 0;
+      c.h = Math.min(maxH, c.long ? 14 + (c.stack % 9) * 3 : 30 + c.stack * 14 + bonus);
+      const d = c.r.days;
+      c.b = c.long ? 0.2 : d <= 3 ? 1 : d <= 7 ? 0.8 : d <= 30 ? 0.52 : 0.32;
+      c.hot = !c.long && d <= 3;
+    });
+    pan = Math.max(0, Math.min(worldW - W, pan));
+  }
+
+  const match = c => {
+    const it = c.r.it, d = c.r.days;
+    if(filter === 'soon') return d !== null && d <= 7;
+    if(filter === 'cash') return !!(it.amt && it.amt.kind === 'cash_prize');
+    if(filter === 'noCard') return it.needCard === false;
+    if(filter === 'long') return d === null;
+    return true;
+  };
+
+  function pick(px){
+    let best = null, bd = 1e9;
+    for(const c of cols){
+      const x = c.x - pan + c.w / 2;
+      if(x < -30 || x > W + 30) continue;
+      const d = Math.abs(x - px);
+      if(d < bd){ bd = d; best = c; }
+    }
+    return best;
+  }
+
+  function setFocus(c){
+    if(focus === c) return;
+    focus = c;
+    if(!c){ card.classList.remove('on'); return; }
+    const it = c.r.it, d = c.r.days;
+    $('#hzEta').className = 'hz-eta' + (c.hot ? ' hot' : '');
+    $('#hzEta').lastElementChild.textContent = d === null ? '长期有效' : d <= 0 ? '今天截止' : Math.ceil(d) + ' 天后截止';
+    $('#hzKind').textContent = CAT[it.k] ? CAT[it.k].label : it.k;
+    $('#hzTitle').textContent = it.t;
+    $('#hzPlat').textContent = it.p;
+    $('#hzVal').textContent = it.amt ? fmtAmount(it.amt) : it.v;
+    card.classList.add('on');
+  }
+
+  function draw(ts){
+    const t = ts / 1000;
+    if(!dragging){ pan += vel; vel *= 0.93; if(Math.abs(vel) < 0.02) vel = 0; }
+    pan = Math.max(0, Math.min(worldW - W, pan));
+    const scanX = reduce ? -999 : ((t * 0.085) % 1) * (W + 260) - 130;
+
+    /* 入场：柱子从地平线长出来 */
+    const sr = stage.getBoundingClientRect();
+    const gv = Math.max(0, Math.min(1, (innerHeight - sr.top) / 420));
+    const ge = 1 - Math.pow(1 - gv, 3);
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    /* 大气光 + 地平线上的暖色晨光 */
+    let g = ctx.createLinearGradient(0, hy - 210, 0, hy);
+    g.addColorStop(0, 'rgba(64,96,210,0)'); g.addColorStop(1, 'rgba(64,96,210,.20)');
+    ctx.fillStyle = g; ctx.fillRect(0, hy - 210, W, 210);
+    g = ctx.createLinearGradient(0, hy - 46, 0, hy);
+    g.addColorStop(0, 'rgba(255,190,128,0)'); g.addColorStop(1, 'rgba(255,190,128,.11)');
+    ctx.fillStyle = g; ctx.fillRect(0, hy - 46, W, 46);
+
+    /* 柱群 */
+    for(const c of cols){
+      const x = c.x - pan;
+      if(x < -20 || x > W + 20) continue;
+      let a = c.b;
+      if(filter !== 'all' && !match(c)) a *= 0.12;
+      a = Math.min(1, a + Math.exp(-Math.pow((x - scanX) / 70, 2)) * 0.5 + (focus === c ? 0.4 : 0));
+      const top = c.hot ? `rgba(255,228,198,${a})` : `rgba(210,226,255,${a})`;
+      const bot = c.hot ? `rgba(255,170,90,${a * 0.22})` : `rgba(70,100,200,${a * 0.24})`;
+      const hh = c.h * ge;
+      const cg = ctx.createLinearGradient(0, hy - hh, 0, hy);
+      cg.addColorStop(0, top); cg.addColorStop(1, bot);
+      ctx.fillStyle = cg;
+      const r = Math.min(c.w / 2, 3);
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, hy - hh, c.w, hh, [r, r, 0, 0]) : ctx.rect(x, hy - hh, c.w, hh); ctx.fill();
+    }
+
+    /* 自模糊叠加 = 真实辉光 */
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.filter = 'blur(16px)';
+    ctx.globalAlpha = 0.5;
+    ctx.drawImage(cv, 0, 0, W, H);
+    ctx.filter = 'none'; ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+
+    /* 倒影：把地平线以上镜像到线下，再向下淡出 */
+    ctx.save();
+    ctx.translate(0, hy * 2); ctx.scale(1, -1);
+    ctx.globalAlpha = 0.24;
+    ctx.drawImage(cv, 0, 0, W, hy, 0, 0, W, hy);
+    ctx.restore();
+    const fade = ctx.createLinearGradient(0, hy, 0, hy + 80);
+    fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(1, 'rgba(0,0,0,1)');
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = fade; ctx.fillRect(0, hy + 1, W, 80);
+    ctx.globalCompositeOperation = 'lighter';
+
+    /* 扫描光 */
+    if(scanX > -140){
+      const lg = ctx.createLinearGradient(scanX - 100, 0, scanX + 100, 0);
+      lg.addColorStop(0, 'rgba(150,185,255,0)'); lg.addColorStop(0.5, 'rgba(150,185,255,.13)'); lg.addColorStop(1, 'rgba(150,185,255,0)');
+      ctx.fillStyle = lg; ctx.fillRect(scanX - 100, 0, 200, hy);
+    }
+
+    /* 聚焦光柱 + 引线 */
+    const f = lock || (ptrX !== null ? pick(ptrX) : pick(W * 0.42));
+    setFocus(f);
+    if(f){
+      const fx = f.x - pan + f.w / 2, topY = hy - f.h * ge;
+      const wg = ctx.createLinearGradient(fx - 28, 0, fx + 28, 0);
+      wg.addColorStop(0, 'rgba(160,190,255,0)'); wg.addColorStop(0.5, 'rgba(160,190,255,.17)'); wg.addColorStop(1, 'rgba(160,190,255,0)');
+      ctx.fillStyle = wg; ctx.fillRect(fx - 28, 0, 56, topY);
+      ctx.fillStyle = 'rgba(200,220,255,.5)'; ctx.fillRect(fx - 0.5, 0, 1, topY);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(fx, topY, 2.4, 0, 7); ctx.fill();
+      const cw = card.offsetWidth || 300;
+      const cx = Math.max(16 + cw / 2, Math.min(W - 16 - cw / 2, fx));
+      card.style.left = (cx - cw / 2) + 'px';
+      const cardBottom = 14 + (card.offsetHeight || 90) + 8;
+      if(topY > cardBottom){ ctx.fillStyle = 'rgba(200,220,255,.22)'; ctx.fillRect(fx - 0.5, cardBottom, 1, topY - cardBottom); }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+
+    /* 地平线 + 刻度 */
+    const hgl = ctx.createLinearGradient(0, 0, W, 0);
+    hgl.addColorStop(0, 'rgba(140,170,255,0)'); hgl.addColorStop(0.1, 'rgba(170,198,255,.6)'); hgl.addColorStop(0.9, 'rgba(170,198,255,.6)'); hgl.addColorStop(1, 'rgba(140,170,255,0)');
+    ctx.fillStyle = hgl; ctx.fillRect(0, hy, W, 1);
+    const ug = ctx.createLinearGradient(0, hy, 0, hy + 44);
+    ug.addColorStop(0, 'rgba(90,120,220,.16)'); ug.addColorStop(1, 'rgba(90,120,220,0)');
+    ctx.fillStyle = ug; ctx.fillRect(0, hy + 1, W, 44);
+
+    ctx.font = '500 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.textBaseline = 'middle';
+    const ly = H - 15;
+    for(let d = 0; d <= SPAN; d += 3){
+      const x = 44 + d * dayW - pan;
+      if(x < -5 || x > W + 5) continue;
+      ctx.fillStyle = 'rgba(243,246,251,.16)'; ctx.fillRect(x, hy + 8, 1, d % 7 === 0 ? 7 : 4);
+    }
+    [[0, '今天'], [7, '+7 天'], [30, '+30 天'], [60, '+60 天'], [90, '+90 天']].forEach(([d, label]) => {
+      const x = 44 + d * dayW - pan;
+      if(x < -60 || x > W + 10) return;
+      ctx.fillStyle = d === 0 ? 'rgba(243,246,251,.92)' : 'rgba(243,246,251,.46)';
+      ctx.fillText(label, x + 6, ly);
+    });
+    const lx = worldW * 0.955 - pan;
+    if(lx > -40 && lx < W + 10){ ctx.fillStyle = 'rgba(243,246,251,.16)'; ctx.fillRect(lx, hy + 8, 1, 7); ctx.fillStyle = 'rgba(243,246,251,.46)'; ctx.fillText('长期', lx + 6, ly); }
+  }
+
+  function loop(ts){ if(!alive) return; draw(ts); raf = requestAnimationFrame(loop); }
+
+  /* 交互：拖动时间轴（惯性）、悬停聚焦、点击开抽屉、键盘切换 */
+  stage.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; vel = 0; moved = 0; lock = null; stage.classList.add('drag'); stage.setPointerCapture(e.pointerId); });
+  stage.addEventListener('pointermove', e => {
+    const r = stage.getBoundingClientRect(); ptrX = e.clientX - r.left;
+    if(dragging){ const dx = e.clientX - lastX; lastX = e.clientX; pan -= dx; vel = -dx; moved += Math.abs(dx); }
+    else lock = null;
+  });
+  const up = () => { if(!dragging) return; dragging = false; stage.classList.remove('drag'); if(moved < 5 && focus) openDrawer(focus.r.it.id); };
+  stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+  stage.addEventListener('pointerleave', () => { ptrX = null; });
+  stage.addEventListener('wheel', e => { if(Math.abs(e.deltaX) > Math.abs(e.deltaY)){ pan += e.deltaX; e.preventDefault(); } }, { passive:false });
+  addEventListener('keydown', e => {
+    if(e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const ae = document.activeElement; if(ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) return;
+    const list = cols.filter(c => { const x = c.x - pan; return x > -10 && x < W + 10; }).sort((a, b) => a.x - b.x);
+    if(!list.length) return;
+    const i = list.indexOf(focus);
+    lock = list[Math.max(0, Math.min(list.length - 1, (i < 0 ? 0 : i) + (e.key === 'ArrowRight' ? 1 : -1)))];
+    pan = Math.max(0, Math.min(worldW - W, lock.x - W * 0.42));
+  });
+
+  document.querySelectorAll('[data-hz]').forEach(b => b.addEventListener('click', () => {
+    filter = b.dataset.hz;
+    document.querySelectorAll('[data-hz]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    const n = cols.filter(match).length;
+    const cc = $('#hzCount'); if(cc) cc.textContent = n + ' 条';
+  }));
+
+  layout();
+  lock = cols[0] || null;                     /* 开场聚焦最近截止的那一条 */
+  draw(performance.now());                    /* 首帧同步绘制：不依赖 rAF 也完整 */
+  raf = requestAnimationFrame(loop);
+  let timer; addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => { layout(); draw(performance.now()); }, 180); });
+  if('IntersectionObserver' in window){
+    new IntersectionObserver(es => es.forEach(en => { alive = en.isIntersecting; if(alive){ cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); } })).observe(stage);
+  }
+}
+/* ---------- 首页平滑滚动：滚轮带一点惯性，页面跟随后退一小段 ----------
+   只在首页用；信息页保持原生（滚多少是多少）。
+   触屏、抽屉/面板打开、缩放手势、内部滚动容器（时间轴、导航、抽屉、筛选浮层）都不拦。 */
+function initSmoothScroll(){
+  /* 不再因为系统「动画效果」关闭就整段不启用：首页这点惯性是你明确要的，
+     而且它只是滚动插值，不属于会引发前庭不适的那类动效。
+     想关掉可以在地址后面加 ?nosmooth。 */
+  if (new URLSearchParams(location.search).has('nosmooth')) return;
+  if (matchMedia('(pointer: coarse)').matches) return;            /* 触屏保持原生惯性 */
+  const root = document.documentElement;
+  const max = () => root.scrollHeight - innerHeight;
+  let target = scrollY, cur = scrollY, raf = 0, lastSet = scrollY, last = 0;
+  const stop = () => { if (raf) { cancelAnimationFrame(raf); raf = 0; root.style.scrollBehavior = ''; } };
+  const tick = now => {
+    const dt = Math.min(64, now - last || 16); last = now;      /* 按时间插值，不吃帧率 */
+    const d = target - cur;
+    if (Math.abs(d) < 0.5) { cur = target; raf = 0; root.style.scrollBehavior = ''; }
+    else { cur += d * (1 - Math.exp(-dt / 130)); raf = requestAnimationFrame(tick); }
+    lastSet = cur; scrollTo(0, cur);
+  };
+  addEventListener('wheel', e => {
+    if (e.ctrlKey || e.metaKey || e.defaultPrevented) return;      /* 缩放 / 已被时间轴处理 */
+    if (document.body.style.overflow === 'hidden') return;          /* 抽屉、命令面板打开时 */
+    if (e.target.closest?.('.drawer, .palette, .popover, .site-nav, .tabs, .hz-stage')) return;
+    e.preventDefault();
+    const k = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? innerHeight : 1;
+    target = Math.max(0, Math.min(max(), target + e.deltaY * k));
+    if (!raf) { root.style.scrollBehavior = 'auto'; last = performance.now(); raf = requestAnimationFrame(tick); }
+  }, { passive:false });
+  /* 拖滚动条、键盘翻页、锚点跳转：外部滚动优先，立刻停掉动画并对齐 */
+  addEventListener('scroll', () => {
+    if (Math.abs(scrollY - lastSet) > 2) { stop(); target = cur = scrollY; }
+  }, { passive:true });
+}
+buildTabs(); splitTitle(); initTape(); renderRadar(); renderGrid(); bindMisc(); syncTabs(); initHorizon(); initSmoothScroll();
+addEventListener('resize', syncTabs);
+</script>
+</body>
+</html>

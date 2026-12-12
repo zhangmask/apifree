@@ -84,6 +84,22 @@ class TestTier(unittest.TestCase):
         self.assertEqual(im.tier_of({'deadline': d(10), 'end_date': d(100)}), 'P1')
 
 
+class TestGroupInfer(unittest.TestCase):
+    def test_data_ai_platforms_map_to_algorithm_groups(self):
+        self.assertEqual(im.infer_group({'platform': 'Kaggle'}), 'kaggle_competitions')
+        self.assertEqual(im.infer_group({'platform': '阿里云天池'}), 'tianchi_official')
+        self.assertEqual(im.infer_group({'platform': '讯飞开放平台'}), 'xfyun_official')
+        self.assertEqual(im.infer_group({'platform': 'DataFountain'}), 'datafountain_official')
+
+    def test_aigc_platforms_stay_aigc(self):
+        self.assertEqual(im.infer_group({'platform': 'TapNow'}), 'tapnow_arena')
+        self.assertEqual(im.infer_group({'platform': '可灵 AI'}), 'kling_ai')
+        self.assertEqual(im.infer_group({'platform': '即梦 AI'}), 'jimeng_ai')
+
+    def test_unknown_platform_returns_none(self):
+        self.assertIsNone(im.infer_group({'platform': '某个没见过的平台'}))
+
+
 class TestValidate(unittest.TestCase):
     def test_good_record(self):
         self.assertEqual(im.validate(good()), [])
@@ -112,6 +128,52 @@ class TestValidate(unittest.TestCase):
                                 deadline=None, end_date=None,
                                 source_tier='—', channel_type='模型厂商官方'))
         self.assertTrue(any('截止日期' in e for e in errs))
+
+    def test_event_without_cash_prize_rejected(self):
+        errs = im.validate(good(
+            main_cat='events', sub_cat='aigc',
+            source_url='https://example.com/event/1', deadline=d(30),
+            benefit_amount='免费参赛', quota_amount='',
+            description='这是一个用于测试的赛事说明，内容完整但故意没有写任何现金奖金额度，'
+                       '用来验证导入器会拒收无奖金赛事。',
+            source_tier='—', channel_type='模型厂商官方'))
+        self.assertTrue(any('现金奖金' in e for e in errs))
+
+    def test_event_with_cash_prize_passes(self):
+        errs = im.validate(good(
+            main_cat='events', sub_cat='aigc',
+            source_url='https://example.com/event/1', deadline=d(30),
+            benefit_amount='总奖金 100 万元现金', quota_amount='100 万元',
+            description='这是一个用于测试的赛事说明，总奖金一百万元现金，面向 AI 视频创作者，'
+                       '作品需使用 AI 生成，报名与评审规则见官网。',
+            source_tier='—', channel_type='模型厂商官方'))
+        self.assertEqual(errs, [])
+
+    def test_big_compute_tag_below_20_usd_rejected(self):
+        errs = im.validate(good(
+            main_cat='events', sub_cat='aigc',
+            source_url='https://example.com/event/1', deadline=d(30),
+            benefit_amount='总奖金 $100,000 现金', quota_amount='$10 算力补贴',
+            description='这是一个用于测试的赛事说明，总奖金十万美元现金，另提供 10 美元算力补贴，'
+                       '面向 AI 视频创作者，报名与评审规则见官网。',
+            tags='有奖金,大额算力补贴',
+            source_tier='—', channel_type='模型厂商官方'))
+        self.assertTrue(any('大额算力补贴' in e for e in errs))
+
+    def test_big_compute_tag_at_20_usd_passes(self):
+        errs = im.validate(good(
+            main_cat='events', sub_cat='aigc',
+            source_url='https://example.com/event/1', deadline=d(30),
+            benefit_amount='总奖金 $100,000 现金', quota_amount='$50 算力补贴',
+            description='这是一个用于测试的赛事说明，总奖金十万美元现金，另提供 50 美元算力补贴，'
+                       '面向 AI 视频创作者，报名与评审规则见官网。',
+            tags='有奖金,大额算力补贴',
+            source_tier='—', channel_type='模型厂商官方'))
+        self.assertEqual(errs, [])
+
+    def test_big_compute_tag_rmb_boundary(self):
+        self.assertTrue(im.has_big_compute_subsidy({'description': '提供 ¥144 算力补贴'}))
+        self.assertFalse(im.has_big_compute_subsidy({'description': '提供 ¥143 算力补贴'}))
 
     def test_api_needs_source_and_channel(self):
         errs = im.validate(good(source_tier=None, channel_type=None))

@@ -2,10 +2,16 @@
 // 专注：投稿 → 审核 → 展示 + Key 互享，无采集系统
 
 import { FreebieActivity, UserSubmission } from './types';
-import { getHomePage } from './pages/home';
+import { OFFICIAL_TAGS, hasBigComputeSubsidy } from './tag_pools';
+import { asText, canSeeSource, catalogEntry, instructions, kinds, loadContentRow, loadEntries, localDay, machineEntry, readFilters, regionCodes, safeUrl, selectEntries, subcategories } from './catalog';
+import { catalogView, filterIssue, getBotPage, getExchangePage, getHomePage } from './pages/home';
 import { getAdminPage } from './pages/admin';
+import { getLoginPage } from './pages/login';
+import { getAccountPage, getNotificationsPage } from './pages/account';
 import { getSubmitPage } from './pages/submit';
-import { getContentPage } from './pages/content';
+import { getContentPage, getMissingPage } from './pages/content';
+import { escapeHtml } from './pages/site';
+import { servePreviewCover } from './share-cover';
 import {
   hashPassword, verifyPassword, signToken, verifyToken,
   getUserFromRequest, AuthUser, corsHeaders,
@@ -20,14 +26,16 @@ import {
 export interface Env {
   DB: D1Database;
   MEDIA: R2Bucket;
+  ASSETS: Fetcher;
   ENVIRONMENT: string;
+  JWT_SECRET?: string;
 }
 
 export { corsHeaders };
 
 export default {
   // ===== HTTP 请求处理 =====
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
     const method = request.method;
@@ -38,12 +46,26 @@ export default {
     }
 
     try {
+      if (path.startsWith('/assets/')) return env.ASSETS.fetch(request);
       // Web 首页
-      if (path === '/' || path === '/index.html') {
-        return new Response(getHomePage(), {
-          headers: { 'Content-Type': 'text/html; charset=utf-8' }
-        });
+      if (path === '/' || path === '/index.html' || path === '/browse') {
+        const now = Date.now();
+        const entries = await loadEntries(env.DB, readFilters(url.searchParams).kind, now);
+        if (path === '/browse' && method === 'GET' && request.headers.get('Accept') === 'application/json') {
+          return Response.json(catalogView(url, entries, now), { headers: { 'Cache-Control': 'no-store', Vary: 'Accept' } });
+        }
+        const response = page(getHomePage(url, entries, now));
+        if (path === '/browse') response.headers.set('Vary', 'Accept');
+        return response;
       }
+
+      if (path === '/bot') return page(getBotPage(url));
+      if (path === '/login') return page(getLoginPage(url));
+      if (path === '/account' || path === '/account/') return page(getAccountPage(url));
+      if (path === '/notifications' || path === '/notifications/') return page(getNotificationsPage(url));
+      if (path === '/exchange') return page(getExchangePage(url));
+      if (path === '/api/catalog' && method === 'GET') return await handleCatalog(request, env);
+      if (path === '/feed.xml' && method === 'GET') return await handleFeed(url, env);
 
       // 管理后台页面
       if (path === '/admin' || path === '/admin/') {
@@ -54,21 +76,16 @@ export default {
 
       // 投稿页
       if (path === '/submit' || path === '/submit/') {
-        return new Response(getSubmitPage(), {
+        return new Response(getSubmitPage(url), {
           headers: { 'Content-Type': 'text/html; charset=utf-8' }
         });
       }
 
       // 内容详情页（人类可读 + AI 可抓取 SEO/GEO）
       if (path.startsWith('/content/')) {
-        const id = parseInt(path.split('/')[2]);
-        if (id) {
-          const html = await getContentPage(env, id, request);
-          return new Response(html, {
-            status: html ? 200 : 404,
-            headers: { 'Content-Type': 'text/html; charset=utf-8' }
-          });
-        }
+        const id = Number(path.match(/^\/content\/(\d+)\/?$/)?.[1]);
+        const html = Number.isSafeInteger(id) && id > 0 ? await getContentPage(env, id, request) : null;
+        return page(html || getMissingPage(url), html ? 200 : 404);
       }
 
       // AI 抓取入口：llms.txt（全站内容索引，纯文本）
@@ -92,14 +109,18 @@ export default {
 
       // AI 抓取入口：单条内容 JSON
       if (path.startsWith('/api/content/') && method === 'GET') {
-        const id = parseInt(path.split('/')[3]);
-        if (isNaN(id)) return json({ error: '参数错误' }, 400);
+        const id = Number(path.match(/^\/api\/content\/(\d+)\/?$/)?.[1]);
+        if (!Number.isSafeInteger(id) || id <= 0) return json({ error: '参数错误' }, 400);
         return await handleContentJson(request, env, id);
       }
 
+      // 点击统计：还没开放的入口（Token 交换 / 开发者接入）记一笔「谁在哪儿点了」
+      if (path === '/api/track' && method === 'POST') {
+        return await handleTrack(request, env);
+      }
+
       // 站内通知
-      if (path === '/api/notifications' && method === 'GET') {
-        return await handleNotifications(request, env);
+      if (path === '/api/notifications' && method === 'GET') {        return await handleNotifications(request, env);
       }
       if (path === '/api/notifications/read' && method === 'POST') {
         return await handleNotificationsRead(request, env);
@@ -112,12 +133,19 @@ export default {
 
       // R2 图片读取
       if (path.startsWith('/media/') && method === 'GET') {
+        const id = Number(path.match(/^\/media\/preview\/(\d+)$/)?.[1]);
+        if (Number.isSafeInteger(id) && id > 0) return await servePreviewCover(env, id);
         return await handleMediaGet(path, request, env);
       }
 
       // 健康检查
       if (path === '/api/health') {
         return await handleHealth(request, env);
+      }
+
+      // 比赛活动采集分组（给 AI 定时核查用）
+      if (path === '/api/collect-groups' && method === 'GET') {
+        return await handleCollectGroups(request, env);
       }
 
       // 种子数据（仅管理员可用，防止未授权写入）
@@ -285,6 +313,32 @@ async function handleHealth(request: Request, env: Env): Promise<Response> {
 }
 
 /**
+ * 比赛活动采集分组清单
+ * GET /api/collect-groups
+ * 分组 = 平台 + 渠道/账号集合；targets 为可直接核查的入口
+ */
+async function handleCollectGroups(request: Request, env: Env): Promise<Response> {
+  try {
+    const rows = await env.DB.prepare(
+      `SELECT group_key, name, platform, channel, main_cat, sub_cat, cadence, tier,
+              targets_json, note, last_checked_at
+         FROM collect_groups WHERE enabled = 1
+        ORDER BY tier, group_key`
+    ).all();
+    const data = (rows.results || []).map((r: any) => {
+      let targets: any[] = [];
+      try { targets = JSON.parse(r.targets_json || '[]'); } catch (e) { targets = []; }
+      const rest: any = { ...r };
+      delete rest.targets_json;
+      return { ...rest, targets };
+    });
+    return json({ success: true, count: data.length, data }, 200, request);
+  } catch (error) {
+    return json({ success: false, error: '分组读取失败' }, 500, request);
+  }
+}
+
+/**
  * 插入测试种子数据（验证前端联调用）
  * POST /api/seed
  */
@@ -405,30 +459,24 @@ async function handleSeed(request: Request, env: Env): Promise<Response> {
 
 // ===== 类目体系 =====
 // 主类 → 允许的子类
-const TAXONOMY: Record<string, string[]> = {
-  events: ['hackathon', 'contest', 'algorithm', 'aigc', 'other'],  // 活动概览
-  products: ['hot', 'featured'],                                     // 产品推荐
-  api: ['long', 'short'],                                            // API 福利
-  news: ['release', 'industry'],                                     // AI 资讯
-  cases: ['practice', 'tutorial']                                    // AI 实践案例
-};
+const TAXONOMY = Object.fromEntries(kinds.map(kind => [kind, subcategories(kind).map(([key]) => key)]));
 function validTax(mainCat: string, subCat: string): boolean {
-  return !!TAXONOMY[mainCat] && TAXONOMY[mainCat].includes(subCat);
+  return Object.hasOwn(TAXONOMY, mainCat) && TAXONOMY[mainCat].includes(subCat);
 }
 
-// 官方标签白名单（可检索），按五大板块分组，与前端标签池同步；自定义标签不进入 tags 字段（不可检索）
-const TAG_POOLS: Record<string, string[]> = {
-  events: ['有奖金','免费参赛','学生可参赛','团队参赛','线上举办','线下举办','国际赛事','国内赛事','提供算力','新手友好','就业机会'],
-  products: ['免费','开源','图像生成','视频生成','语音合成','多模态','Agent','RAG','微调','代码助手','浏览器插件','桌面应用','移动端','国产','云服务','建站托管','数据库','开发者工具'],
-  api: ['送 Token','免费额度','无需绑卡','新用户专享','学生认证','开源模型','国产模型','国际模型'],
-  news: ['开源发布','技术突破','融资动态','政策监管','模型评测','行业分析','AI 安全'],
-  cases: ['入门级','进阶','完整项目','提示词','工作流','本地部署','避坑指南','效率提升']
-};
-const OFFICIAL_TAGS: string[] = [...new Set(Object.values(TAG_POOLS).flat())];
+// 官方标签白名单（可检索），来自 src/tag_pools.ts；自定义标签不进入 tags 字段（不可检索）
 function sanitizeTags(raw: any): string {
   const arr = Array.isArray(raw) ? raw : String(raw || '').split(/[,，]/);
   const cleaned = arr.map(t => String(t).trim()).filter(t => OFFICIAL_TAGS.includes(t));
   return [...new Set(cleaned)].slice(0, 8).join(',');
+}
+
+// 赛事优势标签校验：大额算力补贴必须写明 >= $20（约 ¥144）的算力额度
+function validatePerkTags(mainCat: string, tags: string, ctx: Record<string, any>): string | null {
+  if (mainCat !== 'events') return null;
+  if (!tags.split(',').includes('大额算力补贴')) return null;
+  if (hasBigComputeSubsidy(ctx)) return null;
+  return '「大额算力补贴」需在描述/额度中写明算力补贴金额，且不低于 20 美元（约 ¥144）';
 }
 
 // extra_data 白名单键（按主类），防止任意注入
@@ -439,10 +487,10 @@ const EXTRA_KEYS = [
   // api
   'token_amount', 'model', 'rpm', 'concurrency', 'duration_note', 'benefit_note'
 ];
-function sanitizeExtra(raw: any): string {
-  if (!raw || typeof raw !== 'object') return '{}';
+function sanitizeExtra(raw: any, allowSponsor = false): string {
   let obj = raw;
   if (typeof raw === 'string') { try { obj = JSON.parse(raw); } catch { return '{}'; } }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return '{}';
   const out: any = {};
   for (const k of EXTRA_KEYS) {
     if (obj[k] !== undefined && obj[k] !== null && obj[k] !== '') out[k] = obj[k];
@@ -456,7 +504,47 @@ function sanitizeExtra(raw: any): string {
   if (Array.isArray(out.custom_tags)) {
     out.custom_tags = out.custom_tags.map((t: any) => String(t).trim().slice(0, 20)).filter(Boolean).slice(0, 5);
   }
+  const regions = regionCodes(obj.eligible_regions);
+  const steps = instructions(obj.claim_steps);
+  const usage = asText(obj.usage_note).slice(0, 1800);
+  const sponsor = allowSponsor ? asText(obj.sponsor).slice(0, 120) : '';
+  if (regions.length) out.eligible_regions = regions;
+  if (steps.length) out.claim_steps = steps;
+  if (usage) out.usage_note = usage;
+  if (sponsor) out.sponsor = sponsor;
   return JSON.stringify(out);
+}
+
+async function handleCatalog(request: Request, env: Env) {
+  const url = new URL(request.url);
+  const filters = readFilters(url.searchParams);
+  const invalid = filterIssue(filters);
+  if (invalid) return json({ success: false, error: invalid }, 400, request);
+  const now = Date.now();
+  const entries = selectEntries(await loadEntries(env.DB, filters.kind, now), filters, now);
+  const requested = Number(url.searchParams.get('limit'));
+  const limit = Number.isSafeInteger(requested) && requested > 0 ? Math.min(requested, 100) : 12;
+  const offset = (filters.page - 1) * limit;
+  const user = request.headers.has('Authorization') ? await getUserFromRequest(request, env) : null;
+  return json({ success: true, count: entries.length, page: filters.page, limit,
+    data: entries.slice(offset, offset + limit).map(entry => machineEntry(entry, url.origin, !!user)) }, 200, request);
+}
+
+async function handleFeed(url: URL, env: Env) {
+  const filters = readFilters(url.searchParams);
+  const invalid = filterIssue(filters);
+  if (invalid) return new Response(invalid, { status: 400, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  const now = Date.now();
+  const entries = selectEntries(await loadEntries(env.DB, filters.kind, now), { ...filters, sort: 'updated' }, now).slice(0, 30);
+  const browseUrl = new URL('/browse' + url.search, url.origin);
+  const xml = (value: unknown) => escapeHtml(value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+  const items = entries.map(entry => {
+    const link = `${url.origin}/content/${entry.row.id}${url.searchParams.get('lang') === 'en' ? '?lang=en' : ''}`;
+    return `<item><title>${xml(entry.row.title)}</title><link>${xml(link)}</link><guid>${xml(link)}</guid>${entry.updated ? `<pubDate>${new Date(entry.updated).toUTCString()}</pubDate>` : ''}<description>${xml(entry.summary)}</description></item>`;
+  }).join('\n');
+  return new Response(`<?xml version="1.0" encoding="utf-8"?>\n<rss version="2.0"><channel><title>Rhinoloot</title><link>${xml(browseUrl.href)}</link><description>AI benefits, competitions, tools and tech news</description>${items}</channel></rss>`, {
+    headers: { 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': 'public, max-age=300' }
+  });
 }
 
 /**
@@ -468,15 +556,31 @@ async function handleGetActivities(request: Request, env: Env): Promise<Response
   const source = url.searchParams.get('source');
   const mainCat = url.searchParams.get('main_cat');
   const subCat = url.searchParams.get('sub_cat');
+  const collectGroup = url.searchParams.get('collect_group');
   const limitParam = url.searchParams.get('limit');
   const limit = (limitParam && !isNaN(Number(limitParam))) ? Math.min(Number(limitParam), 100) : 20;
   const offsetParam = url.searchParams.get('offset');
   const offset = (offsetParam && !isNaN(Number(offsetParam))) ? Number(offsetParam) : 0;
 
-  let query = `SELECT a.*, u.username AS submitter_name
+  // 已结束内容仍返回给前台，由 is_expired 标记为「已结束」；pending/rejected 不公开
+  let query = `SELECT a.*, u.username AS submitter_name,
+    CASE
+      WHEN a.status = 'expired' THEN 1
+      WHEN COALESCE(NULLIF(a.deadline,''), NULLIF(a.valid_until,''), NULLIF(a.end_date,'')) IS NOT NULL
+       AND datetime(
+         CASE
+           WHEN instr(COALESCE(NULLIF(a.deadline,''), NULLIF(a.valid_until,''), NULLIF(a.end_date,'')), ' ') = 0
+            AND instr(COALESCE(NULLIF(a.deadline,''), NULLIF(a.valid_until,''), NULLIF(a.end_date,'')), 'T') = 0
+           THEN COALESCE(NULLIF(a.deadline,''), NULLIF(a.valid_until,''), NULLIF(a.end_date,'')) || ' 23:59:59'
+           ELSE replace(COALESCE(NULLIF(a.deadline,''), NULLIF(a.valid_until,''), NULLIF(a.end_date,'')), 'T', ' ')
+         END
+       ) < datetime('now','+8 hours')
+      THEN 1 ELSE 0
+    END AS is_expired,
+    COALESCE(NULLIF(a.deadline,''), NULLIF(a.valid_until,''), NULLIF(a.end_date,'')) AS effective_end
     FROM activities a
     LEFT JOIN users u ON a.submitted_by = u.id
-    WHERE a.status = 'approved'`;
+    WHERE a.status IN ('approved','expired')`;
   const params: any[] = [];
 
   if (source) {
@@ -490,6 +594,10 @@ async function handleGetActivities(request: Request, env: Env): Promise<Response
   if (subCat) {
     query += ` AND a.sub_cat = ?`;
     params.push(subCat);
+  }
+  if (collectGroup) {
+    query += ` AND a.collect_group = ?`;
+    params.push(collectGroup);
   }
 
   // 纯展示：统一按发布时间倒序
@@ -515,7 +623,7 @@ async function handleGetActivities(request: Request, env: Env): Promise<Response
       count: data.length,
       loggedIn
     }),
-    { headers: corsHeaders(new URL(request.url).origin) }
+    { headers: { ...corsHeaders(new URL(request.url).origin), 'Cache-Control': 'no-store' } }
   );
 }
 
@@ -541,7 +649,7 @@ async function handleSubmitActivity(request: Request, env: Env): Promise<Respons
   const coverImage = String(body.cover_image || '').trim() || null;
   const isLlmApi = body.is_llm_api ? 1 : 0;
   const tags = sanitizeTags(body.tags);
-  const extraData = sanitizeExtra(body.extra_data);
+  const extraData = sanitizeExtra(body.extra_data, !!user.is_admin);
   const isTimeLimited = subCat === 'short' ? 1 : 0;
   const endDate = String(body.end_date || '').trim().slice(0, 10) || null;
 
@@ -555,6 +663,14 @@ async function handleSubmitActivity(request: Request, env: Env): Promise<Respons
   if (!sourceUrl || !/^https?:\/\//i.test(sourceUrl)) {
     return json({ error: '必须填写信息来源链接（官方来源，http/https）' }, 400);
   }
+  const perkErr = validatePerkTags(mainCat, tags, {
+    benefit_amount: benefitAmount,
+    quota_amount: body.quota_amount,
+    description,
+    content_md: contentMd,
+    extra_data: extraData,
+  });
+  if (perkErr) return json({ error: perkErr }, 400);
   // API 短期活动：模型 / Token 数 / 并发 / 分钟限制 必填
   if (mainCat === 'api' && subCat === 'short') {
     let extra: any = {};
@@ -575,7 +691,7 @@ async function handleSubmitActivity(request: Request, env: Env): Promise<Respons
     ? (tags ? '官方,' + tags : '官方')
     : tags;
 
-  await env.DB.prepare(`
+  const result = await env.DB.prepare(`
     INSERT INTO activities (
       source, source_url, initial_source_url, platform, category, main_cat, sub_cat,
       title, description, benefit_type, benefit_amount,
@@ -592,6 +708,7 @@ async function handleSubmitActivity(request: Request, env: Env): Promise<Respons
     contentMd, coverImage, extraData, isLlmApi, finalTags,
     new Date().toISOString()
   ).run();
+  const id = result.meta.last_row_id;
 
   // 更新用户提交计数
   await env.DB.prepare(
@@ -647,6 +764,7 @@ async function handleMediaGet(path: string, request: Request, env: Env): Promise
   obj.writeHttpMetadata(headers);
   headers.set('Cache-Control', 'public, max-age=31536000, immutable');
   headers.set('ETag', obj.httpEtag);
+  headers.set('X-Content-Type-Options', 'nosniff');
   return new Response(obj.body, { headers });
 }
 
@@ -757,8 +875,8 @@ async function handleMe(request: Request, env: Env): Promise<Response> {
   const user = await getUserFromRequest(request, env);
   if (!user) return json({ error: '未登录' }, 401);
   const credits = await getCredits(env, user.id);
-  const row = await env.DB.prepare('SELECT last_checkin FROM users WHERE id = ?').bind(user.id).first() as any;
-  return json({ success: true, user: { ...user, credits, last_checkin: row?.last_checkin ?? null } });
+  const row = await env.DB.prepare('SELECT last_checkin, submission_count, created_at FROM users WHERE id = ?').bind(user.id).first() as any;
+  return json({ success: true, user: { ...user, credits, last_checkin: row?.last_checkin ?? null, submission_count: row?.submission_count ?? 0, created_at: row?.created_at ?? null } });
 }
 
 /**
@@ -884,7 +1002,6 @@ async function handleAdminReview(request: Request, env: Env): Promise<Response> 
   await env.DB.prepare(
     'INSERT INTO admin_audit_logs (admin_id, admin_name, action, target_id, target_title, detail) VALUES (?, ?, ?, ?, ?, ?)'
   ).bind(user.id, user.username, 'approve', activityId, act.title, JSON.stringify({ main_cat: mainCat, sub_cat: subCat })).run();
-
   return json({ success: true, message: '已录用并归类，投稿者 +50 积分，并已站内通知' });
 }
 
@@ -913,7 +1030,7 @@ async function handleAdminAdd(request: Request, env: Env): Promise<Response> {
   const coverImage = String(body.cover_image || '').trim() || null;
   const isLlmApi = body.is_llm_api ? 1 : 0;
   const tags = sanitizeTags(body.tags);
-  const extraData = sanitizeExtra(body.extra_data);
+  const extraData = sanitizeExtra(body.extra_data, true);
   const endDate = String(body.end_date || '').trim().slice(0, 10) || null;
 
   if (!platform || !title) {
@@ -922,6 +1039,15 @@ async function handleAdminAdd(request: Request, env: Env): Promise<Response> {
   if (!validTax(mainCat, subCat)) {
     return json({ error: '请选择正确的分类' }, 400);
   }
+
+  const perkErr = validatePerkTags(mainCat, tags, {
+    benefit_amount: benefitAmount,
+    quota_amount: body.quota_amount,
+    description,
+    content_md: contentMd,
+    extra_data: extraData,
+  });
+  if (perkErr) return json({ error: perkErr }, 400);
 
   const isTimeLimited = subCat === 'short' ? 1 : 0;
   const finalTags = tags ? '官方,' + tags : '官方';
@@ -1167,12 +1293,16 @@ async function handleLlmsTxt(request: Request, env: Env): Promise<Response> {
   const lines: string[] = [
     '# 洞犀 Rhinoloot',
     '',
-    '> 洞犀 Rhinoloot 是一个社区投稿、编辑审核的 AI 资源指南，覆盖 AI 赛事活动、产品工具推荐、API 福利与活动、AI 资讯与实践案例。',
+    '> 洞犀 Rhinoloot 收录 AI 赛事、开发者工具、API 福利与科技资讯。Rhinoloot indexes AI benefits, competitions, tools and tech news.',
     '> 每条内容的机器可读版本见 /api/content/<id>，人类可读版本见 /content/<id>。',
+    '',
+    '- 筛选与分页 / Filtered JSON: ' + base + '/api/catalog',
+    '- 接入说明 / Bot guide: ' + base + '/bot?lang=en',
+    '- 最近变化 / RSS: ' + base + '/feed.xml',
     ''
   ];
   const catName: Record<string, string> = {
-    events: '活动概览', products: '产品推荐', api: 'API 福利', news: 'AI 资讯', cases: 'AI 实践案例'
+    events: '比赛活动', products: '产品推荐', api: 'API 福利', news: '科技资讯'
   };
   for (const a of results) {
     lines.push('## ' + a.title);
@@ -1186,7 +1316,7 @@ async function handleLlmsTxt(request: Request, env: Env): Promise<Response> {
     lines.push('');
   }
   return new Response(lines.join('\n'), {
-    headers: { 'Content-Type': 'text/plain; charset=utf-8', ...corsHeaders(base) }
+    headers: { ...corsHeaders(base), 'Content-Type': 'text/plain; charset=utf-8' }
   });
 }
 
@@ -1200,11 +1330,14 @@ async function handleSitemap(request: Request, env: Env): Promise<Response> {
   ).all() as any;
   const urls: Array<[string, string, string]> = [
     [base + '/', '1.0', 'daily'],
+    [base + '/browse', '0.9', 'daily'],
+    ...kinds.map((kind): [string, string, string] => [base + '/browse?kind=' + kind, '0.8', 'daily']),
+    [base + '/bot', '0.7', 'monthly'],
     [base + '/submit', '0.3', 'monthly']
   ];
   for (const a of results || []) urls.push([base + '/content/' + a.id, '0.8', 'weekly']);
   const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-    urls.map(u => '  <url><loc>' + u[0] + '</loc><changefreq>' + u[2] + '</changefreq><priority>' + u[1] + '</priority></url>').join('\n') +
+    urls.map(u => '  <url><loc>' + escapeHtml(u[0]) + '</loc><changefreq>' + u[2] + '</changefreq><priority>' + u[1] + '</priority></url>').join('\n') +
     '\n</urlset>';
   return new Response(xml, {
     headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600',
@@ -1217,54 +1350,90 @@ async function handleSitemap(request: Request, env: Env): Promise<Response> {
  */
 async function handleContentJson(request: Request, env: Env, id: number): Promise<Response> {
   const base = new URL(request.url).origin;
-  if (!id) return json({ error: '参数错误' }, 400);
-  const a = await env.DB.prepare(
-    `SELECT a.*, u.username AS submitter_name FROM activities a
-     LEFT JOIN users u ON a.submitted_by = u.id WHERE a.id = ?`
-  ).bind(id).first() as any;
-  if (!a || a.status !== 'approved') return json({ error: '内容不存在或未发布' }, 404);
-  let extra = {};
-  try { extra = JSON.parse(a.extra_data || '{}'); } catch {}
-  const loggedIn = !!(await getUserFromRequest(request, env));
-  const gated = a.sub_cat === 'short' && !loggedIn;
+  const a = await loadContentRow(env.DB, id);
+  if (!a) return json({ error: '内容不存在或未发布' }, 404, request);
+  const entry = catalogEntry(a);
+  const loggedIn = entry.locked && !!(await getUserFromRequest(request, env));
+  const gated = !canSeeSource(a, loggedIn);
+  const data = machineEntry(entry, base, loggedIn);
+  const extra = { ...entry.extra };
+  if (gated) for (const key of ['claim_url', 'claim_steps', 'claim', 'registration', 'registration_url']) delete extra[key];
   return json({
     success: true,
     data: {
-      id: a.id,
-      title: a.title,
-      platform: a.platform,
-      category: { main: a.main_cat, sub: a.sub_cat },
-      tags: a.tags ? a.tags.split(',').filter(Boolean) : [],
+      ...data,
+      availability: entry.state,
       summary: a.ai_summary || a.description || null,
       description: a.description,
       content_md: a.content_md || null,
       extra,
       is_llm_api: !!a.is_llm_api,
+      expired: entry.state === 'ended',
+      effective_end: entry.deadline === null ? null : localDay(entry.deadline),
       benefit: { type: a.benefit_type, amount: a.benefit_amount, time_limited: !!a.is_time_limited },
       source_tier: a.source_tier || null,
       channel_type: a.channel_type || null,
       value_level: a.value_level || null,
       quota_amount: a.quota_amount || null,
-      need_card: a.need_card === null ? null : !!a.need_card,
+      need_card: entry.needCard,
       deadline: a.deadline || null,
       valid_until: a.valid_until || null,
       tier_code: a.tier_code || null,
-      source_url: gated ? null : a.source_url,
+      source_url: data.claim.official_url,
       end_date: a.end_date,
       submitter: a.submitter_name,
-      cover_image: a.cover_image || null,
-      initial_source_url: gated ? null : (a.initial_source_url || null),
-      published_at: a.collected_at,
-      human_url: base + '/content/' + a.id
+      cover_image: entry.cover,
+      initial_source_url: gated ? null : safeUrl(a.initial_source_url),
+      published_at: a.collected_at
     }
-  });
+  }, 200, request);
+}
+
+// ===== 点击统计 =====
+// 「Token 交换」「开发者接入」还没开放，但要先知道有多少人想用。
+// 只记 target / 页面 / locale / UA，登录用户另外记 user_id 和冗余的账号信息；不存任何页面内容。
+const TRACK_TARGETS = new Set(['exchange', 'developer']);
+
+async function handleTrack(request: Request, env: Env) {
+  let payload: any = null;
+  try { payload = await request.json(); } catch { payload = null; }
+  const target = typeof payload?.target === 'string' ? payload.target : '';
+  if (!TRACK_TARGETS.has(target)) return json({ error: '参数错误' }, 400, request);
+
+  const clip = (value: unknown, max: number) => typeof value === 'string' ? value.slice(0, max) : null;
+  const user = await getUserFromRequest(request, env).catch(() => null);
+  try {
+    await env.DB.prepare(
+      `INSERT INTO click_events (target, user_id, user_name, user_email, page, locale, user_agent)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).bind(
+      target,
+      user?.id ?? null,
+      user?.username ?? null,
+      user?.email ?? null,
+      clip(payload?.page, 200),
+      clip(payload?.locale, 8),
+      clip(request.headers.get('User-Agent'), 200)
+    ).run();
+  } catch (error) {
+    // 表没建好也不能让按钮卡住：照样返回 200，只是不计数
+    console.error('track insert failed', error);
+    return json({ success: false, counted: false, total: null }, 200, request);
+  }
+  const total = await env.DB.prepare('SELECT COUNT(*) AS n FROM click_events WHERE target = ?')
+    .bind(target).first<{ n: number }>().catch(() => null);
+  return json({ success: true, counted: true, total: total?.n ?? null }, 200, request);
+}
+
+function page(html: string, status = 200) {
+  return new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
 // JSON 响应辅助（自动附加 CORS 安全头，origin 来自当前请求）
 function json(data: any, status = 200, request?: Request): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: corsHeaders(request ? new URL(request.url).origin : undefined)
+    headers: { ...corsHeaders(request ? new URL(request.url).origin : undefined), 'Cache-Control': 'no-store' }
   });
 }
 

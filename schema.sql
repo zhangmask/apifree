@@ -177,3 +177,19 @@ CREATE TABLE IF NOT EXISTS notifications (
   FOREIGN KEY (user_id) REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, is_read, created_at DESC);
+
+-- ===== 前端点击统计 =====
+-- 「Token 交换」「开发者接入」这类还没开放的入口：只记谁在哪儿点了，不存任何内容。
+-- 登录用户记 user_id / 冗余的账号信息，游客只记页面 + UA。
+CREATE TABLE IF NOT EXISTS click_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  target TEXT NOT NULL,              -- 'exchange' | 'developer'
+  user_id INTEGER,                   -- 已登录才有
+  user_name TEXT,                    -- 冗余：用户名
+  user_email TEXT,                   -- 冗余：邮箱
+  page TEXT,                         -- 从哪个页面点的
+  locale TEXT,
+  user_agent TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_click_target ON click_events(target, created_at DESC);
