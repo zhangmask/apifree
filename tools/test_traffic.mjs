@@ -4,14 +4,16 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { Script } from 'node:vm';
 import worker from '../dist/_worker.js';
-import { signToken } from '../src/auth.ts';
+import { createSession } from '../src/auth.ts';
 
 const sql = new DatabaseSync(':memory:');
 for (const file of ['add_analytics_20261219','add_click_content_region_20261219']) {
   sql.exec(readFileSync(new URL('../migrations/' + file + '.sql', import.meta.url),'utf8'));
 }
-sql.exec(`CREATE TABLE activities(id INTEGER, title TEXT);
-  INSERT INTO activities VALUES (10,'Demo');
+sql.exec(readFileSync(new URL('../schema.sql', import.meta.url),'utf8'));
+sql.exec(`INSERT INTO users(id,username,email,is_admin,admin_level) VALUES(1,'test','test@example.org',1,1);
+  INSERT INTO activities(id,title,source,source_url,platform,category,description,benefit_type,collected_at)
+    VALUES (10,'Demo','official','https://example.org','demo','api','demo','credit',datetime('now'));
   INSERT INTO analytics_pv(visitor,path,ts) VALUES
   ('returning','/',datetime('now','-3 days')),('returning','/',datetime('now','-2 days'));`);
 let catalogReads = 0;
@@ -34,8 +36,8 @@ const db = {
   }
 };
 const env = {DB:db, JWT_SECRET:crypto.randomUUID()};
-const token = await signToken({id:1,is_admin:1,admin_level:1,username:'test',email:'test@example.org'},env);
-const auth = {Authorization:'Bearer '+token};
+const cookie = await createSession({id:1,admin_level:1},new Request('https://rhinoloot.pages.dev'),env);
+const auth = {Cookie:cookie.split(';')[0]};
 const request = (path,init) => worker.fetch(new Request('https://rhinoloot.pages.dev'+path,init),env,{waitUntil(){}});
 const event = async (data,headers={}) => (await request('/api/metrics',{method:'POST',headers,
   body:JSON.stringify({event:'pv',visitor:'sample-1',path:'/',...data})})).json();

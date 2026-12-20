@@ -258,9 +258,6 @@ const detailScript = String.raw`
   }
   window.addEventListener('rhinoloot:session', applyDetailAccount);
   applyDetailAccount();
-  // 「交给 Bot」的门禁：服务端不知道浏览器里有没有登录（登录态只存在 localStorage），
-  // 所以两段都渲染出来，由这里按已核验的会话决定显示哪一段 —— 只看 token 在不在不够，
-  // token 过期时页面会一直显示指令。currentUser 由 session.ts 核验后通过 rhinoloot:session 通知。
   function applyBotGate() {
     const gate = document.querySelector('[data-bot-gate]');
     const panel = document.querySelector('[data-bot-panel]');

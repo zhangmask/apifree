@@ -66,12 +66,9 @@ const shared = String.raw`
       '<a class="btn btn-primary" href="' + acctLoginHref + '">' + acctText('立即登录', 'Sign in') + '</a></div>';
   }
   async function acctMe() {
-    /* 登录态现在是 HttpOnly cookie：localStorage 里没 token 也可能已经登录，
-       所以无条件问一次 /api/auth/me，别再用 token 是否存在提前短路由。 */
     try {
       const r = await fetch('/api/auth/me', { headers: authHeaders() }).then(r => r.json());
       if (r.success) return r.user;
-      if (localStorage.getItem('apifree_token')) localStorage.removeItem('apifree_token');
       return null;
     } catch (e) { return undefined; }
   }
@@ -130,9 +127,8 @@ const accountScript = String.raw`
       if (!btn) return;
       const act = btn.dataset.act;
       if (act === 'logout') {
-        // 页面门禁靠 cookie，必须一并清掉；只删 localStorage 刷新后仍然是登录态
-        localStorage.removeItem('apifree_token');
-        try { await fetch('/api/auth/logout', { method: 'POST' }); } catch (e) {}
+        const res = await fetch('/api/auth/logout', { method: 'POST' }).catch(() => null);
+        if (!res?.ok) { toast(acctText('退出失败，请重试', 'Sign out failed. Try again.')); return; }
         location.href = '/login';
         return;
       }

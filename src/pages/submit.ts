@@ -580,7 +580,7 @@ export function getSubmitPage(url: URL): string {
       if (blob.size > 1024 * 1024) { toast('图片超过 1MB'); return; }
       const r = await fetch('/api/upload', {
         method: 'POST',
-        headers: { 'Authorization': 'Bearer ' + getToken(), 'Content-Type': blob.type || 'image/webp' },
+        headers: { 'Content-Type': blob.type || 'image/webp' },
         body: blob
       }).then(r => r.json());
       if (!r.success) { toast(r.error || '上传失败'); return; }
@@ -714,7 +714,7 @@ export function getSubmitPage(url: URL): string {
         toast('上传中…');
         const r = await fetch('/api/upload', {
           method: 'POST',
-          headers: { 'Authorization': 'Bearer ' + getToken(), 'Content-Type': blob.type || 'image/webp' },
+          headers: { 'Content-Type': blob.type || 'image/webp' },
           body: blob
         }).then(r => r.json());
         if (!r.success) { toast(r.error || '上传失败'); return; }

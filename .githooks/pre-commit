@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+scanner="$(git rev-parse --git-common-dir)/tools/gitleaks.exe"
+if [ ! -x "$scanner" ]; then
+  scanner="$(command -v gitleaks)" || {
+    echo 'Install Gitleaks 8.30.1 before committing. See README.md.' >&2
+    exit 1
+  }
+fi
+exec "$scanner" git --staged --redact --no-banner --config .gitleaks.toml

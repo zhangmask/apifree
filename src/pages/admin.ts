@@ -203,7 +203,7 @@ export function getAdminPage(): string {
 <div class="toast" id="toast"></div>
 
 <script>
-  let token = localStorage.getItem('apifree_token');
+  try { localStorage.removeItem('apifree_token'); } catch {}
   let myLevel = 0;   // 0=用户 1=管理员 2=超级管理员
   let reviewMain = {};  // activityId -> main_cat
   let reviewSub = {};   // activityId -> sub_cat
@@ -219,13 +219,12 @@ export function getAdminPage(): string {
     return MAINS.map(c => '<option value="'+c[0]+'"'+(c[0]===sel?' selected':'')+'>'+c[1]+'</option>').join('');
   }
 
-  function authH() { return { 'Authorization':'Bearer '+token, 'Content-Type':'application/json' }; }
+  function authH() { return { 'Content-Type':'application/json' }; }
 
   async function init() {
-    if (!token) { showLogin(); return; }
     try {
       const me = await fetch('/api/auth/me', { headers:authH() }).then(r=>r.json());
-      if (!me.success) { localStorage.removeItem('apifree_token'); token=null; showLogin(); return; }
+      if (!me.success) { showLogin(); return; }
       if (!me.user.is_admin) { document.getElementById('content').innerHTML = '<div class="empty"><h3>无权限</h3><p>仅管理员可访问</p></div>'; return; }
       myLevel = me.user.admin_level || 1;
       document.getElementById('adminName').innerHTML =
@@ -256,14 +255,15 @@ export function getAdminPage(): string {
         body:JSON.stringify({ email, password:pw })
       }).then(r=>r.json());
       if (r.success) {
-        token = r.token; localStorage.setItem('apifree_token', token);
         init();
       } else { document.getElementById('liErr').textContent = r.error||'登录失败'; }
     } catch(e) { document.getElementById('liErr').textContent = '网络错误'; }
   }
 
-  function doLogout() {
-    localStorage.removeItem('apifree_token'); token=null; myLevel=0; showLogin();
+  async function doLogout() {
+    const res = await fetch('/api/auth/logout', { method:'POST' }).catch(() => null);
+    if (!res?.ok) { alert('退出失败，请重试'); return; }
+    location.replace('/admin');
   }
 
   function switchTab(tab) {
@@ -785,7 +785,7 @@ export function getAdminPage(): string {
       if (blob.size > 1024 * 1024) { toast('压缩后仍超过 1MB，请换更小的图片'); return; }
       const r = await fetch('/api/upload', {
         method:'POST',
-        headers:{ 'Authorization':'Bearer '+token, 'Content-Type': blob.type || 'image/webp' },
+        headers:{ 'Content-Type': blob.type || 'image/webp' },
         body: blob
       }).then(r=>r.json());
       if (!r.success) { toast(r.error || '上传失败'); return; }
@@ -866,12 +866,18 @@ export function getAdminPage(): string {
     body.innerHTML = '<div class="empty"><h3>载入中</h3></div>';
     try {
       const r = await fetch('/api/admin/logs', { headers:authH() }).then(r=>r.json());
-      if (!r.success || r.data.length === 0) {
-        body.innerHTML = '<div class="empty"><h3>暂无日志</h3><p>审核和发布操作会记录在这里</p></div>';
+      if (!r.success) throw new Error();
+      const stats = r.security;
+      const summary = '<div class="log-item"><strong>近 24 小时安全记录</strong><div class="log-meta">' +
+        [['登录失败','login_failed'],['触发限流','throttled'],['后台拒绝','admin_denied'],
+         ['跨站拦截','origin_blocked'],['Key 访问拒绝','key_denied'],['服务异常','server_error']]
+        .map(([name,key]) => name + ' ' + Number(stats[key] || 0)).join(' · ') + '</div></div>';
+      if (!r.data.length) {
+        body.innerHTML = summary + '<div class="empty"><h3>暂无操作日志</h3></div>';
         return;
       }
       const labelMap = { approve:'录用', reject:'忽略', publish:'发布', promote:'任命', demote:'移除' };
-      body.innerHTML = '<div style="background:var(--surface);border:1px solid var(--rule-soft)">' +
+      body.innerHTML = summary + '<div style="background:var(--surface);border:1px solid var(--rule-soft)">' +
         r.data.map(l => {
           const label = labelMap[l.action] || l.action;
           return '<div class="log-item">' +
@@ -1029,7 +1035,7 @@ export function getAdminPage(): string {
       html += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">' +
         stat('Bot 访问（记录）', d.summary.visits, '累计 ' + d.summary.totalVisitsAllTime) +
         stat('未登录遇登录墙', d.summary.blockedVisits, '翻页/需登录处被拒') +
-        stat('已登录放行', d.summary.loggedInVisits, '带 Cookie 或 Bearer') +
+        stat('已登录放行', d.summary.loggedInVisits, '有效登录会话') +
         stat('已声明', d.summary.declaredVisits, '声明名单 ' + d.summary.declarations + ' 个') +
         stat('未声明', d.summary.undeclaredVisits, '已记录但未登记') +
         stat('识别的 Bot', d.summary.bots, '独立访客 ' + d.summary.visitors) + '</div>';

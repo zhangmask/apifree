@@ -7,14 +7,17 @@ const BASE = 'https://rhinoloot.pages.dev';
 const fs = require('fs');
 
 const rj = r => r.json();
-const auth = tok => ({ 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' });
+const auth = tok => ({ Cookie: tok, 'Content-Type': 'application/json' });
 const pct = (arr, p) => arr[Math.min(arr.length - 1, Math.floor(arr.length * p))];
 
 async function login(email) {
   return fetch(BASE + '/api/auth/login', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password: process.env.RHINO_TEST_PASSWORD })
-  }).then(rj);
+  }).then(async res => {
+    if (!res.ok) throw new Error('Login failed (' + res.status + ')');
+    return { ...await res.json(), cookie: res.headers.get('set-cookie').split(';')[0] };
+  });
 }
 
 async function main() {
@@ -30,18 +33,18 @@ async function main() {
         body: JSON.stringify({ email, username: '并发测试' + i, password: process.env.RHINO_TEST_PASSWORD })
       }).then(rj);
       const lg = await login(email);
-      users.push({ email, token: lg.token, id: lg.user?.id });
+      users.push({ email, cookie: lg.cookie, id: lg.user?.id });
       console.log(`用户${i}: 注册=${reg.success} 登录=${lg.success} id=${lg.user?.id} 积分=${lg.user?.credits}`);
     }
-    fs.writeFileSync('_loadtest.users.json', JSON.stringify(users));
+    fs.writeFileSync('_loadtest.users.json', JSON.stringify(users.map(({ email, id }) => ({ email, id }))));
 
     const u = users[0];
     const results = await Promise.all(Array.from({ length: 5 }, () =>
-      fetch(BASE + '/api/auth/checkin', { method: 'POST', headers: auth(u.token) }).then(rj)));
+      fetch(BASE + '/api/auth/checkin', { method: 'POST', headers: auth(u.cookie) }).then(rj)));
     const gained = results.filter(r => r.ok).length;
     const denied = results.filter(r => !r.ok).length;
     console.log(`同一用户并发签到x5: 拿到积分=${gained} 被拒=${denied}（期望 1 成功 / 4 拒绝）`);
-    const me = await fetch(BASE + '/api/auth/me', { headers: auth(u.token) }).then(rj);
+    const me = await fetch(BASE + '/api/auth/me', { headers: auth(u.cookie) }).then(rj);
     console.log('用户1当前积分（期望 110 = 100注册 + 10签到x1）:', me.user?.credits);
     return;
   }
@@ -49,7 +52,7 @@ async function main() {
   if (phase === 'checkin') {
     const users = JSON.parse(fs.readFileSync('_loadtest.users.json'));
     const lg = await login(users[0].email);
-    const tok = lg.token;
+    const tok = lg.cookie;
     console.log(`登录 ${users[0].email}: ${lg.success} id=${lg.user?.id}`);
     const results = await Promise.all(Array.from({ length: 5 }, () =>
       fetch(BASE + '/api/auth/checkin', { method: 'POST', headers: auth(tok) }).then(rj)));
@@ -65,11 +68,11 @@ async function main() {
     const keyId = process.argv[3];
     const users = JSON.parse(fs.readFileSync('_loadtest.users.json'));
     const [lg1, lg2] = await Promise.all([login(users[1].email), login(users[2].email)]);
-    users[1].token = lg1.token; users[2].token = lg2.token;
+    users[1].cookie = lg1.cookie; users[2].cookie = lg2.cookie;
     console.log(`登录: ${users[1].email}=${lg1.success} ${users[2].email}=${lg2.success}`);
     const [r1, r2] = await Promise.all([
-      fetch(`${BASE}/api/keys/${keyId}/claim`, { method: 'POST', headers: auth(users[1].token) }).then(rj),
-      fetch(`${BASE}/api/keys/${keyId}/claim`, { method: 'POST', headers: auth(users[2].token) }).then(rj)
+      fetch(`${BASE}/api/keys/${keyId}/claim`, { method: 'POST', headers: auth(users[1].cookie) }).then(rj),
+      fetch(`${BASE}/api/keys/${keyId}/claim`, { method: 'POST', headers: auth(users[2].cookie) }).then(rj)
     ]);
     console.log('用户2并发领取 →', JSON.stringify(r1));
     console.log('用户3并发领取 →', JSON.stringify(r2));
@@ -77,13 +80,13 @@ async function main() {
     const lose = win === users[1] ? users[2] : users[1];
     if (win) {
       const [wv, lv] = await Promise.all([
-        fetch(`${BASE}/api/keys/${keyId}/view`, { headers: auth(win.token) }),
-        fetch(`${BASE}/api/keys/${keyId}/view`, { headers: auth(lose.token) })
+        fetch(`${BASE}/api/keys/${keyId}/view`, { headers: auth(win.cookie) }),
+        fetch(`${BASE}/api/keys/${keyId}/view`, { headers: auth(lose.cookie) })
       ]);
       const wj = await wv.json(), lj = await lv.json();
-      console.log(`领取者看完整Key: HTTP ${wv.status} key=${wj.data?.api_key?.slice(0, 8)}...`);
+      console.log(`领取者看完整Key: HTTP ${wv.status} hasKey=${!!wj.data?.api_key}`);
       console.log(`未领取者看Key: HTTP ${lv.status} 遮罩=${lj.masked_key} 提示=${lj.error}`);
-      const mc = await fetch(BASE + '/api/auth/me', { headers: auth(win.token) }).then(rj);
+      const mc = await fetch(BASE + '/api/auth/me', { headers: auth(win.cookie) }).then(rj);
       console.log('领取者剩余积分（期望 95 = 100 - 5）:', mc.user?.credits);
     }
     return;

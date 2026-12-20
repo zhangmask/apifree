@@ -111,7 +111,7 @@ CREATE TABLE IF NOT EXISTS key_pool (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   provider TEXT NOT NULL,           -- "openai" | "claude"
   base_url TEXT NOT NULL,           -- 如 https://api.openai.com
-  api_key TEXT NOT NULL,            -- 明文存储（用户自愿分享）
+  api_key TEXT NOT NULL,            -- AES-GCM 密文，版本、随机 IV 和认证标签随密文保存
   model TEXT NOT NULL,              -- 如 gpt-4o / claude-3-haiku
   description TEXT,                 -- 简要概述
   owner_id INTEGER NOT NULL,
@@ -213,3 +213,21 @@ CREATE TABLE IF NOT EXISTS collect_groups (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Security
+CREATE TABLE IF NOT EXISTS auth_sessions (
+  digest TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  admin_level INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_auth_expiry ON auth_sessions(expires_at);
+CREATE INDEX IF NOT EXISTS idx_auth_user ON auth_sessions(user_id);
+
+CREATE TABLE IF NOT EXISTS security_counts (
+  bucket INTEGER NOT NULL,
+  event TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  hits INTEGER NOT NULL,
+  PRIMARY KEY(bucket,event,subject)
+) WITHOUT ROWID;

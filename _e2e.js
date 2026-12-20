@@ -1,11 +1,12 @@
 const BASE = 'https://rhinoloot.pages.dev';
-const TOKEN = process.argv[2];
+const cookie = process.env.RHINO_TEST_COOKIE;
+if (!cookie) throw new Error('RHINO_TEST_COOKIE required');
 
 async function main() {
   // 1. 投稿一篇赛事
   const sub = await fetch(BASE + '/api/activities/submit', {
     method: 'POST',
-    headers: { 'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+    headers: { Cookie: cookie, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       main_cat: 'events', sub_cat: 'hackathon',
       platform: '测试黑客松', title: '端到端测试·测试黑客松 2026',
@@ -27,19 +28,19 @@ async function main() {
 
   // 2. 管理员审核：先驳回（无原因应失败）
   const pending = await fetch(BASE + '/api/admin/pending', {
-    headers: { 'Authorization': 'Bearer ' + TOKEN }
+    headers: { Cookie: cookie }
   }).then(r => r.json());
   if (!pending.success || pending.data.length === 0) { console.log('无待审数据'); return; }
   const id = pending.data[pending.data.length - 1].id;
 
   const rejNoReason = await fetch(BASE + '/api/admin/review', {
-    method: 'POST', headers: { 'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+    method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' },
     body: JSON.stringify({ activity_id: id, action: 'reject' })
   }).then(r => r.json());
   console.log('无原因驳回(应失败):', rejNoReason.error || '意外成功');
 
   const rej = await fetch(BASE + '/api/admin/review', {
-    method: 'POST', headers: { 'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+    method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' },
     body: JSON.stringify({ activity_id: id, action: 'reject', reason: '测试驳回：内容不完整' })
   }).then(r => r.json());
   console.log('驳回(带原因):', rej.success, rej.message || rej.error);
@@ -47,7 +48,7 @@ async function main() {
   // 3. 重新投稿并通过
   const sub2 = await fetch(BASE + '/api/activities/submit', {
     method: 'POST',
-    headers: { 'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+    headers: { Cookie: cookie, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       main_cat: 'api', sub_cat: 'short', platform: '测试API', title: '端到端测试·短期 API 活动',
       description: '测试短期活动必填字段校验', is_llm_api: true,
@@ -59,19 +60,19 @@ async function main() {
   console.log('投稿2:', sub2.success, sub2.message || sub2.error);
 
   const pending2 = await fetch(BASE + '/api/admin/pending', {
-    headers: { 'Authorization': 'Bearer ' + TOKEN }
+    headers: { Cookie: cookie }
   }).then(r => r.json());
   const id2 = pending2.data[pending2.data.length - 1].id;
 
   const app = await fetch(BASE + '/api/admin/review', {
-    method: 'POST', headers: { 'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+    method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' },
     body: JSON.stringify({ activity_id: id2, action: 'approve', main_cat: 'api', sub_cat: 'short' })
   }).then(r => r.json());
   console.log('录用:', app.success, app.message || app.error);
 
   // 4. 通知
   const notif = await fetch(BASE + '/api/notifications', {
-    headers: { 'Authorization': 'Bearer ' + TOKEN }
+    headers: { Cookie: cookie }
   }).then(r => r.json());
   console.log('通知数:', notif.data.length, '未读:', notif.unread);
   notif.data.slice(0, 3).forEach(n => console.log('  -', n.title, '|', (n.body||'').slice(0, 30)));
@@ -87,7 +88,7 @@ async function main() {
 
   // 6. 清理测试数据
   const del = await fetch(BASE + '/api/admin/review', {
-    method: 'POST', headers: { 'Authorization': 'Bearer ' + TOKEN, 'Content-Type': 'application/json' },
+    method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' },
     body: JSON.stringify({ activity_id: id2, action: 'reject', reason: '清理测试数据' })
   }).then(r => r.json());
   console.log('清理(驳回测试数据):', del.success);

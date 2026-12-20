@@ -239,10 +239,10 @@ const authFormScript = String.raw`
     };
     /* 已经登录的人再来这一页：直接把当前身份摆出来，省得他以为登录没生效又填一遍 */
     const who = document.getElementById('authWho');
-    const token = localStorage.getItem('apifree_token');
-    if (who && token) {
-      fetch(location.origin + '/api/auth/me', { headers: { Authorization: 'Bearer ' + token } }).then(r => r.json()).then(r => {
-        if (!r.success) { localStorage.removeItem('apifree_token'); return; }
+    try { localStorage.removeItem('apifree_token'); } catch {}
+    if (who) {
+      fetch('/api/auth/me').then(r => r.json()).then(r => {
+        if (!r.success) return;
         who.textContent = '';
         who.appendChild(document.createTextNode(t('已登录为 ', 'Signed in as ')));
         const name = document.createElement('b');
@@ -256,9 +256,10 @@ const authFormScript = String.raw`
         const out = document.createElement('a');
         out.href = '#';
         out.textContent = t('换个账号', 'Switch account');
-        out.addEventListener('click', e => {
+        out.addEventListener('click', async e => {
           e.preventDefault();
-          localStorage.removeItem('apifree_token');
+          const res = await fetch('/api/auth/logout', { method: 'POST' }).catch(() => null);
+          if (!res?.ok) { err.textContent = t('退出失败，请重试', 'Sign out failed. Try again.'); return; }
           who.hidden = true;
         });
         who.appendChild(out);
@@ -278,7 +279,6 @@ const authFormScript = String.raw`
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
         }).then(r => r.json());
         if (r.success) {
-          localStorage.setItem('apifree_token', r.token);
           location.href = next;
         } else { err.textContent = r.error || t('操作失败', 'Failed'); }
       } catch (e) { err.textContent = t('网络错误', 'Network error'); }
@@ -293,7 +293,7 @@ export function getLoginPage(url: URL) {
   const register = url.searchParams.get('mode') === 'register';
   const rawNext = url.searchParams.get('next') || '';
   /* next 只允许站内相对路径，防止被拿去当开放重定向跳板 */
-  const next = /^\/(?!\/)/.test(rawNext) ? rawNext : siteHref('/', locale);
+  const next = /^\/(?!\/)/.test(rawNext) && !/[\\\x00-\x1f]/.test(rawNext) ? rawNext : siteHref('/', locale);
   const switchHref = siteHref(register ? '/login' : '/login?mode=register', locale) + (rawNext ? '&next=' + encodeURIComponent(rawNext) : '');
   const fields = register
     ? `<div class="field"><label for="regName">${t('用户名', 'Username')}</label><input id="regName" autocomplete="username" required></div>

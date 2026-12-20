@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "test": "tsc --noEmit && npm run build && node tools/test_security.mjs && node tools/test_traffic.mjs",
+    "hooks:install": "git config --local core.hooksPath .githooks",
     "dev": "npm run build && wrangler pages dev",
     "build": "npm run build:ui && esbuild src/index.ts --bundle --format=esm --outfile=dist/_worker.js --target=es2022 --minify",
     "build:ui": "tailwindcss -i src/ui/components.css -o dist/assets/components.css --minify && esbuild src/ui/main.tsx --bundle --minify --splitting --format=esm --target=es2022 --outdir=dist/assets --entry-names=site --chunk-names=chunks/[name]-[hash] && node -e \"const fs=require('node:fs'); fs.cpSync('src/ui/assets','dist/assets',{recursive:true}); fs.copyFileSync('src/_routes.json','dist/_routes.json'); fs.copyFileSync('src/ui/THIRD_PARTY_NOTICES.txt','dist/assets/third-party-notices.txt')\"",
@@ -14,10 +16,11 @@
     "@tailwindcss/cli": "4.3.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "esbuild": "^0.24.0",
+    "esbuild": "^0.28.2",
+    "miniflare": "5.20261216.0",
     "tailwindcss": "4.3.5",
     "typescript": "^5.7.0",
-    "wrangler": "^3.99.0"
+    "wrangler": "^4.176.0"
   },
   "dependencies": {
     "@floating-ui/dom": "1.8.0",

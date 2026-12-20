@@ -16,11 +16,12 @@ import { metricPath, growthReport } from './traffic';
 import { topics } from './topics';
 import { servePreviewCover } from './share-cover';
 import {
-  hashPassword, verifyPassword, signToken, verifyToken,
+  hashPassword, verifyPassword,
   getUserFromRequest, AuthUser, corsHeaders,
   getCredits, addCredits, dailyCheckin,
-  sessionCookie, clearSessionCookie
+  createSession, endSession
 } from './auth';
+import { crossOriginWrite, limitAuth, monitor, securitySummary } from './security';
 import {
   handleKeySubmit, handleKeyList, handleKeyClaim, handleKeyView,
   handleKeyDelete, handleKeyTest, handleKeyMyClaims, handleKeyMyShares
@@ -33,6 +34,7 @@ export interface Env {
   ASSETS: Fetcher;
   ENVIRONMENT: string;
   JWT_SECRET?: string;
+  KEY_POOL_SECRET?: string;
 }
 
 export { corsHeaders };
@@ -59,7 +61,21 @@ async function publicIndex(request: Request, env: Env, ctx: ExecutionContext, re
 export default {
   // ===== HTTP 请求处理 =====
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const response = await handleRequest(request, env, ctx);
+    const response = crossOriginWrite(request)
+      ? json({ error: '禁止跨站写入' }, 403)
+      : await handleRequest(request, env, ctx);
+    monitor(request, response, env, ctx);
+    const path = new URL(request.url).pathname;
+    const sensitive = /^\/api\/(auth|admin|keys)(\/|$)/.test(path);
+    if (sensitive ||
+        (request.headers.has('Cookie') && !path.startsWith('/assets/') && !path.startsWith('/media/'))) {
+      const headers = new Headers(response.headers);
+      headers.set('Cache-Control', 'private, no-store');
+      headers.delete('Access-Control-Allow-Origin');
+      const privateResponse = new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+      if (sensitive) return privateResponse;
+      return finalizeBotVisit(request, env, ctx, privateResponse);
+    }
     // Bot / AI 后处理：不拦内容、不改页面，只记录访问 + 在结构化数据（JSON 的 bot_notice、feed 注释）与响应头里带上抓取规则。
     return await finalizeBotVisit(request, env, ctx, response);
   }
@@ -101,6 +117,9 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       // 否则 Bot 接入、AI 抓取与搜索引擎会一起失效。
       if (needsSignIn(url)) {
         const viewer = await getUserFromRequest(request, env);
+        if (viewer && (path === '/admin' || path === '/admin/') && !viewer.is_admin) {
+          return new Response('仅管理员可访问 / Administrators only', { status: 403 });
+        }
         if (!viewer) {
           // 翻页是前端 fetch(JSON) 拿视图数据：这里给 401，让前端把整个浏览器送去登录页；
           // 直接打开链接才用 302。两者都不能让 fetch 静默吃到一页登录页 HTML。
@@ -170,7 +189,7 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
         return new Response(
           '# 洞犀 Rhinoloot 抓取规则：\n' +
           '# 1) 禁止商业使用：未经书面许可，禁止将本站内容或数据用于任何商业目的（含商业模型训练、转售、商业数据服务）。\n' +
-          '# 2) 抓取前请先登录（登录了就行）：先注册并登录洞犀账号 ' + base + '/login ，或 POST ' + base + '/api/auth/login 获取 token 后带 Authorization: Bearer <token>（或带登录后的 rl_session Cookie）。\n' +
+          '# 2) 抓取前请先登录（登录了就行）：先注册并登录洞犀账号 ' + base + '/login ，或 POST ' + base + '/api/auth/login，使用同一 HTTP 会话保存并回传 rl_session Cookie。\n' +
           '#    未登录也可以查看公开内容（首页、档案第 1 页、详情页），但抓取前请先登录；翻到第 2 页及以后需要登录。\n' +
           '# 3) 身份声明自愿，不影响访问：愿意留个记录的，请在首次抓取时 POST ' + base + '/api/bot/declare（JSON：name 名称、operator 所属组织、contact 联系方式、user_agent、purpose 用途、rate_limit 预计抓取频率），告诉我们你是谁、哪个组织、大概多久来一次。已声明名单：GET 同地址。\n' +
           '# 4) 所有 bot / AI 访问都会被记录：User-Agent、路径、时间、地区、是否已登录、是否已声明、是否在需登录处被拦。\n\n' +
@@ -249,11 +268,11 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       if (path === '/api/auth/login' && method === 'POST') {
         return await handleLogin(request, env);
       }
-      // 退出：清掉页面门禁用的会话 cookie（localStorage 里的 token 由前端自己删）
+      // 退出时同步撤销服务端会话
       if (path === '/api/auth/logout' && method === 'POST') {
         return new Response(JSON.stringify({ success: true }), {
           status: 200,
-          headers: { ...corsHeaders(url.origin), 'Cache-Control': 'no-store', 'Set-Cookie': clearSessionCookie() }
+          headers: { ...corsHeaders(url.origin), 'Cache-Control': 'no-store', 'Set-Cookie': await endSession(request, env) }
         });
       }
       // 当前用户
@@ -366,7 +385,8 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
         { status: 404, headers: corsHeaders(url.origin) }
       );
     } catch (error) {
-      console.error('Request error:', error);
+      if (error instanceof SyntaxError) return json({ error: '请求格式无效' }, 400);
+      console.error('Request error', error instanceof Error ? error.name : 'unknown');
       return new Response(
         JSON.stringify({ error: 'Internal Server Error' }),
         { status: 500, headers: corsHeaders(new URL(request.url).origin) }
@@ -652,7 +672,7 @@ async function handleCatalog(request: Request, env: Env) {
   const requested = Number(url.searchParams.get('limit'));
   const limit = Number.isSafeInteger(requested) && requested > 0 ? Math.min(requested, 100) : 12;
   const offset = (filters.page - 1) * limit;
-  const user = request.headers.has('Authorization') ? await getUserFromRequest(request, env) : null;
+  const user = await getUserFromRequest(request, env);
   return json({ success: true, count: entries.length, page: filters.page, limit,
     data: entries.slice(offset, offset + limit).map(entry => machineEntry(entry, url.origin, !!user)) }, 200, request);
 }
@@ -917,6 +937,9 @@ async function handleRegister(request: Request, env: Env): Promise<Response> {
   if (!email || !password) {
     return json({ error: '邮箱和密码必填' }, 400);
   }
+  if (email.length > 320 || password.length > 1024) return json({ error: '输入过长' }, 400);
+  const limited = await limitAuth(request, env, 'register', email);
+  if (limited) return limited;
   if (password.length < 8) {
     return json({ error: '密码至少 8 位' }, 400);
   }
@@ -936,26 +959,21 @@ async function handleRegister(request: Request, env: Env): Promise<Response> {
   }
 
   const passwordHash = await hashPassword(password);
-  // 第一个注册的用户设为超级管理员（站长），之后由超管任免管理员
-  const userCount = await env.DB.prepare('SELECT COUNT(*) as c FROM users').first();
-  const isFirst = userCount && (userCount as any).c === 0;
-  const isAdmin = isFirst ? 1 : 0;
-  const adminLevel = isFirst ? 2 : 0;
-
+  // 注册一律为普通用户，首位超管由站长在 D1 中设置。
   const result = await env.DB.prepare(
     'INSERT INTO users (email, username, password_hash, is_admin, admin_level) VALUES (?, ?, ?, ?, ?)'
-  ).bind(email, username, passwordHash, isAdmin, adminLevel).run();
+  ).bind(email, username, passwordHash, 0, 0).run();
 
   const user: AuthUser = {
     id: result.meta.last_row_id as number,
     email, username,
-    is_vip: 0, is_admin: isAdmin, admin_level: adminLevel
+    is_vip: 0, is_admin: 0, admin_level: 0
   };
-  const token = await signToken(user, env);
+  const cookie = await createSession(user, request, env);
 
-  return new Response(JSON.stringify({ success: true, token, user: { ...user, credits: 100 } }), {
+  return new Response(JSON.stringify({ success: true, user: { ...user, credits: 100 } }), {
     status: 200,
-    headers: { ...corsHeaders(new URL(request.url).origin), 'Cache-Control': 'no-store', 'Set-Cookie': sessionCookie(token, request) }
+    headers: { ...corsHeaders(new URL(request.url).origin), 'Cache-Control': 'no-store', 'Set-Cookie': cookie }
   });
 }
 
@@ -971,6 +989,9 @@ async function handleLogin(request: Request, env: Env): Promise<Response> {
   if (!email || !password) {
     return json({ error: '邮箱和密码必填' }, 400);
   }
+  if (email.length > 320 || password.length > 1024) return json({ error: '输入过长' }, 400);
+  const limited = await limitAuth(request, env, 'login', email);
+  if (limited) return limited;
 
   const row = await env.DB.prepare(
     'SELECT * FROM users WHERE email = ?'
@@ -981,21 +1002,20 @@ async function handleLogin(request: Request, env: Env): Promise<Response> {
   }
 
   const ok = await verifyPassword(password, row.password_hash);
-  if (!ok) {
+  if (!ok || ![0,1,2].includes(row.admin_level) || row.is_admin !== Number(row.admin_level > 0)) {
     return json({ error: '邮箱或密码错误' }, 401);
   }
 
   const user: AuthUser = {
     id: row.id, email: row.email, username: row.username,
     is_vip: row.is_vip,
-    is_admin: row.admin_level >= 1 ? 1 : row.is_admin,
-    admin_level: row.admin_level ?? (row.is_admin ? 1 : 0)
+    is_admin: row.is_admin, admin_level: row.admin_level
   };
-  const token = await signToken(user, env);
+  const cookie = await createSession(user, request, env);
 
-  return new Response(JSON.stringify({ success: true, token, user: { ...user, credits: row.credits ?? 100 } }), {
+  return new Response(JSON.stringify({ success: true, user: { ...user, credits: row.credits ?? 100 } }), {
     status: 200,
-    headers: { ...corsHeaders(new URL(request.url).origin), 'Cache-Control': 'no-store', 'Set-Cookie': sessionCookie(token, request) }
+    headers: { ...corsHeaders(new URL(request.url).origin), 'Cache-Control': 'no-store', 'Set-Cookie': cookie }
   });
 }
 
@@ -1251,16 +1271,19 @@ async function handleAdminPromote(request: Request, env: Env): Promise<Response>
   const identifier = String(body.identifier || '').trim().toLowerCase();
   if (!identifier) return json({ error: '请输入用户名或邮箱' }, 400);
 
-  const target = await env.DB.prepare(
-    'SELECT id, username, email, admin_level FROM users WHERE LOWER(email) = ? OR LOWER(username) = ?'
-  ).bind(identifier, identifier).first() as any;
+  const { results } = await env.DB.prepare(
+    'SELECT id, username, admin_level FROM users WHERE LOWER(email) = ? OR LOWER(username) = ? LIMIT 2'
+  ).bind(identifier, identifier).all<{id:number, username:string, admin_level:number}>();
+  if (results.length > 1) return json({ error: '匹配到多个用户，请换用唯一标识' }, 409);
+  const target = results[0];
 
   if (!target) return json({ error: '未找到该用户' }, 404);
   if (target.admin_level > 0) return json({ error: '该用户已是管理员' }, 400);
 
-  await env.DB.prepare(
-    'UPDATE users SET admin_level = 1, is_admin = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
-  ).bind(target.id).run();
+  await env.DB.batch([
+    env.DB.prepare('UPDATE users SET admin_level = 1, is_admin = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND admin_level = 0').bind(target.id),
+    env.DB.prepare('DELETE FROM auth_sessions WHERE user_id = ?').bind(target.id)
+  ]);
 
   await env.DB.prepare(
     'INSERT INTO admin_audit_logs (admin_id, admin_name, action, target_id, target_title, detail) VALUES (?, ?, ?, ?, ?, ?)'
@@ -1292,9 +1315,10 @@ async function handleAdminDemote(request: Request, env: Env): Promise<Response> 
   if (target.admin_level === 2) return json({ error: '不能移除超级管理员' }, 400);
   if (target.admin_level === 0) return json({ error: '该用户不是管理员' }, 400);
 
-  await env.DB.prepare(
-    'UPDATE users SET admin_level = 0, is_admin = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
-  ).bind(targetId).run();
+  await env.DB.batch([
+    env.DB.prepare('UPDATE users SET admin_level = 0, is_admin = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND admin_level = 1').bind(targetId),
+    env.DB.prepare('DELETE FROM auth_sessions WHERE user_id = ?').bind(targetId)
+  ]);
 
   await env.DB.prepare(
     'INSERT INTO admin_audit_logs (admin_id, admin_name, action, target_id, target_title, detail) VALUES (?, ?, ?, ?, ?, ?)'
@@ -1318,7 +1342,7 @@ async function handleAdminLogs(request: Request, env: Env): Promise<Response> {
      LIMIT 100`
   ).all();
 
-  return json({ success: true, data: results, count: results.length });
+  return json({ success: true, data: results, count: results.length, security: await securitySummary(env) });
 }
 
 /**
@@ -1461,7 +1485,7 @@ async function handleLlmsTxt(request: Request, env: Env): Promise<Response> {
     '',
     '## BOT 须知 · Bot notice',
     '- 禁止商业使用：未经 Rhinoloot 书面许可，禁止将本站内容或数据用于任何商业目的（含商业模型训练、转售、商业数据服务）。Commercial use is prohibited.',
-    '- 抓取前请先登录（登录了就行）：注册并登录洞犀账号 ' + base + '/login ，或 POST ' + base + '/api/auth/login（JSON: email, password）获取 token，之后每个请求带 Authorization: Bearer <token>（或登录后的 rl_session Cookie）。',
+    '- 抓取前请先登录（登录了就行）：注册并登录洞犀账号 ' + base + '/login ，或 POST ' + base + '/api/auth/login（JSON: email, password），使用同一 HTTP 会话保存并回传 rl_session Cookie。',
     '- 未登录可以看公开内容（首页、档案第 1 页、详情页、/api/catalog、/api/content/<id>）；翻到第 2 页及以后、以及需要账号的接口才强制登录。登录后的访问会记到你的账号 id 上。',
     '- 身份声明自愿、不影响访问：首次抓取时可 POST ' + base + '/api/bot/declare（JSON：name 名称、operator 所属组织、contact 联系方式（邮箱或网址）、user_agent 标识、purpose 用途、rate_limit 预计抓取频率，估计即可）。已声明名单：GET 同地址。',
     '- 所有 bot / AI 访问都会被记录：User-Agent、路径、时间（UTC）、地区、ASN、是否已登录、是否已声明、是否在需登录处被拦。仅用于访问统计与滥用排查，不存原始 IP。',
@@ -1867,7 +1891,7 @@ function botNoticeJson(base: string) {
     title: '洞犀 Rhinoloot · BOT 须知',
     rules: '禁止商业使用；抓取前请先登录（登录了就行）；未登录可以看公开内容，翻到第 2 页起需要登录。',
     login: base + '/login',
-    api_login: 'POST ' + base + '/api/auth/login {"email":"...","password":"..."} → token；之后带 Authorization: Bearer <token>（或登录后的 rl_session Cookie）',
+    api_login: 'POST ' + base + '/api/auth/login {"email":"...","password":"..."}，使用同一 HTTP 会话保存并回传 rl_session Cookie',
     declare_optional: '身份声明自愿：首次抓取时可 POST ' + base + '/api/bot/declare {"name":"bot名","operator":"所属组织","contact":"邮箱或网址","user_agent":"UA 标识","purpose":"用途","rate_limit":"预计频率"}',
     full_notice: base + '/api/bot/declare',
   };
@@ -1999,7 +2023,7 @@ function botPolicy(base: string) {
     commercial_use: 'prohibited',
     commercial_use_note: '禁止商业使用：未经 Rhinoloot 书面许可，不得将本站内容或数据用于任何商业目的（含商业模型训练、转售、商业数据服务）。',
     login_required_before_crawl: true,
-    how_to_login: '抓取前请先登录（登录了就行）：网页 ' + base + '/login ，或 POST ' + base + '/api/auth/login（JSON: {"email":"...","password":"..."}）获取 token，之后每个请求带 Authorization: Bearer <token>（或带登录后拿到的 rl_session Cookie）。登录后的访问会记到你的账号 id 上。',
+    how_to_login: '抓取前请先登录（登录了就行）：网页 ' + base + '/login ，或 POST ' + base + '/api/auth/login（JSON: {"email":"...","password":"..."}），使用同一 HTTP 会话保存并回传 rl_session Cookie。登录后的访问会记到你的账号 id 上。',
     unauthenticated_result: '不拦截公开内容：未登录的 bot / 爬虫 / AI（含搜索引擎与链接预览机器人）照常返回 200，可以看到首页、档案第 1 页、详情页、/api/catalog、/api/content/<id>、/llms.txt、/feed.xml、/sitemap.xml、/robots.txt。结构化数据最前面自动带须知：JSON 响应顶层第一个字段是 bot_notice，feed.xml 顶部有注释，响应头带 X-Crawl-Policy / X-Crawl-Policy-Url / X-Bot-Declare；HTML 页面原样返回、不做改动。只有需要账号的地方才拒绝：翻页到第 2 页及以后会 302 去 /login（JSON 请求返回 401 need_login），并记为被登录墙拦下。',
     declare_before_crawl: false,
     declare_after_login_recommended: true,

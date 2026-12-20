@@ -1,5 +1,5 @@
 // ===== 认证模块 =====
-// 邮箱密码注册/登录，JWT token
+// 邮箱密码注册/登录，服务端会话
 // 密码用 PBKDF2 哈希（Cloudflare Workers 原生支持 Web Crypto API）
 
 function getJwtSecret(env: Pick<Env, 'JWT_SECRET'>): string {
@@ -52,127 +52,70 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return hashHex === expectedHash;
 }
 
-// ===== JWT（HS256，base64url，UTF-8 安全）=====
-function base64UrlEncode(data: string): string {
-  const bytes = new TextEncoder().encode(data);
-  let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function base64UrlDecode(data: string): string {
-  const padded = data.replace(/-/g, '+').replace(/_/g, '/');
-  const pad = padded.length % 4 === 0 ? '' : '='.repeat(4 - (padded.length % 4));
-  const bin = atob(padded + pad);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new TextDecoder().decode(bytes);
-}
-
-// Uint8Array -> base64url 字符串
-function bytesToB64Url(bytes: Uint8Array): string {
-  let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-export async function signToken(user: AuthUser, env: Pick<Env, 'JWT_SECRET'>): Promise<string> {
-  const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-  const payload = base64UrlEncode(JSON.stringify({
-    id: user.id,
-    email: user.email,
-    username: user.username,
-    is_vip: user.is_vip,
-    is_admin: user.is_admin,
-    admin_level: user.admin_level ?? (user.is_admin ? 1 : 0),
-    iat: Date.now(),
-    exp: Date.now() + 30 * 24 * 60 * 60 * 1000 // 30 天
-  }));
-  const data = header + '.' + payload;
+// D1 只存会话凭据的 HMAC。复用 Pages 已配置的 JWT_SECRET，轮换后所有会话失效。
+export async function fingerprint(env: Env, value: string): Promise<string> {
   const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    'raw', enc.encode(getJwtSecret(env)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
-  );
-  const sigBuf = await crypto.subtle.sign('HMAC', key, enc.encode(data));
-  const sigB64 = bytesToB64Url(new Uint8Array(sigBuf));
-  return data + '.' + sigB64;
+  const key = await crypto.subtle.importKey('raw', enc.encode(getJwtSecret(env)),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const digest = await crypto.subtle.sign('HMAC', key, enc.encode(value));
+  return btoa(String.fromCharCode(...new Uint8Array(digest)));
 }
 
-export async function verifyToken(token: string, env: Pick<Env, 'JWT_SECRET'>): Promise<AuthUser | null> {
-  try {
-    const parts = token.split('.');
-    if (parts.length !== 3) return null;
-    const [header, payload, sig] = parts;
-    const data = header + '.' + payload;
-    const enc = new TextEncoder();
-    const key = await crypto.subtle.importKey(
-      'raw', enc.encode(getJwtSecret(env)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
-    );
-    const expectedBuf = await crypto.subtle.sign('HMAC', key, enc.encode(data));
-    const expectedB64 = bytesToB64Url(new Uint8Array(expectedBuf));
-
-    if (sig !== expectedB64) return null;
-
-    const payloadObj = JSON.parse(base64UrlDecode(payload));
-    if (payloadObj.exp && Date.now() > payloadObj.exp) return null;
-
-    const adminLevel = payloadObj.admin_level ?? (payloadObj.is_admin ? 1 : 0);
-    return {
-      id: payloadObj.id,
-      email: payloadObj.email,
-      username: payloadObj.username,
-      is_vip: payloadObj.is_vip,
-      is_admin: adminLevel >= 1 ? 1 : 0,
-      admin_level: adminLevel
-    };
-  } catch {
-    return null;
-  }
+function sessionDigest(request: Request, env: Env) {
+  const match = request.headers.get('Cookie')?.match(/(?:^|;\s*)rl_session=([a-f0-9]{64})(?:;|$)/);
+  return match ? fingerprint(env, 'session:' + match[1]) : null;
 }
 
-// ===== 请求辅助：从 header 提取当前用户 =====
-// 页面跳转（浏览器直接 GET）带不了 Authorization 头，所以登录/注册时同时种一个同源 cookie，
-// 服务端才能在这些请求上认出「已登录」，全站浏览门禁才不会被自己的用户挡住。
-const SESSION_COOKIE = 'rl_session';
-const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
-
-function cookieValue(request: Request, name: string): string | null {
-  const raw = request.headers.get('Cookie') || '';
-  const match = raw.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
-  return match ? decodeURIComponent(match[1]) : null;
-}
-
-export function sessionCookie(token: string, request: Request): string {
+function cookie(request: Request, value: string, seconds: number) {
   const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';
-  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${SESSION_MAX_AGE}; HttpOnly; SameSite=Lax${secure}`;
+  return 'rl_session=' + value + '; Path=/; Max-Age=' + seconds + '; HttpOnly; SameSite=Lax' + secure;
 }
 
-export function clearSessionCookie(): string {
-  return `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`;
+export async function createSession(user: AuthUser, request: Request, env: Env) {
+  const value = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const seconds = user.admin_level ? 8 * 3600 : 7 * 86400;
+  const digest = await fingerprint(env, 'session:' + value);
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM auth_sessions WHERE expires_at <= ?').bind(now),
+    env.DB.prepare('INSERT INTO auth_sessions(digest,user_id,admin_level,expires_at) VALUES(?,?,?,?)')
+      .bind(digest, user.id, user.admin_level, now + seconds * 1000)
+  ]);
+  return cookie(request, value, seconds);
+}
+
+export async function endSession(request: Request, env: Env) {
+  const digest = await sessionDigest(request, env);
+  if (digest) await env.DB.prepare('DELETE FROM auth_sessions WHERE digest = ?').bind(digest).run();
+  return cookie(request, '', 0);
 }
 
 export async function getUserFromRequest(request: Request, env: Env): Promise<AuthUser | null> {
-  const auth = request.headers.get('Authorization') || request.headers.get('authorization');
-  const token = auth && auth.startsWith('Bearer ') ? auth.slice(7) : cookieValue(request, SESSION_COOKIE);
-  if (!token) return null;
-  return await verifyToken(token, env);
+  const digest = await sessionDigest(request, env);
+  if (!digest) return null;
+  // 权限变更后必须重新登录。两个管理员字段不一致时拒绝授权。
+  return env.DB.prepare(`SELECT u.id,u.email,u.username,u.is_vip,u.is_admin,u.admin_level
+    FROM auth_sessions s JOIN users u ON u.id = s.user_id
+    WHERE s.digest = ? AND s.expires_at > ? AND s.admin_level = u.admin_level
+      AND u.admin_level IN (0,1,2) AND u.is_admin = (u.admin_level > 0)`)
+    .bind(digest, Date.now()).first<AuthUser>();
 }
 
 export interface Env {
   DB: D1Database;
   ENVIRONMENT: string;
   JWT_SECRET?: string;
+  KEY_POOL_SECRET?: string;
 }
 
 // ===== CORS =====
-// 允许任何 origin（Workers 限制不支持 cookie + CORS 组合），但生产建议改为固定域名
 export function corsHeaders(origin?: string): Record<string, string> {
   const allowedOrigin = origin && origin !== 'null' ? origin : '*';
   return {
     'Content-Type': 'application/json',
     'Access-Control-Allow-Origin': allowedOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Headers': 'Content-Type',
     // 安全响应头
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',

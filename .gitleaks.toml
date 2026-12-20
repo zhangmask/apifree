@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "rhinoloot-secrets"
+description = "RhinoLoot session, key pool and deployment credentials"
+regex = '''(?i)\b(?:JWT_SECRET|KEY_POOL_SECRET|CLOUDFLARE_API_TOKEN|RHINO_TEST_PASSWORD|RHINO_TEST_COOKIE)["']?\s*[:=]\s*["']?([A-Za-z0-9_+/=.-]{12,})(?:["'\s,;}]|$)'''
+secretGroup = 1

@@ -18,4 +18,4 @@ bucket_name = "rhinoloot-media"
 [vars]
 ENVIRONMENT = "production"
 PUBLIC_CONTACT_EMAIL = ""
-# JWT_SECRET must be a Pages secret. Use .dev.vars locally.
+# JWT_SECRET and KEY_POOL_SECRET must be separate Pages secrets. Use .dev.vars locally.

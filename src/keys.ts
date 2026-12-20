@@ -2,7 +2,38 @@
 // 用户分享大模型 key（兼容 OpenAI / Claude 格式），后端真实测试有效性
 // 其他用户用积分领取，每个 key 最多 5 人领取，分享者自定所需积分
 
-import { getUserFromRequest, AuthUser, corsHeaders, getCredits, deductCredits, addCredits } from './auth';
+import { getUserFromRequest, type Env, corsHeaders, getCredits, deductCredits, addCredits } from './auth';
+
+type KeyContext = { owner_id: number; provider: string; base_url: string; model: string; expires_at: string };
+
+function decode(value: string) {
+  return Uint8Array.from(atob(value), c => c.charCodeAt(0));
+}
+
+async function poolKey(env: Env) {
+  const raw = decode(env.KEY_POOL_SECRET || '');
+  if (raw.length !== 32) throw new Error('Missing key pool secret');
+  return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+
+function context(row: KeyContext) {
+  return new TextEncoder().encode(JSON.stringify(['key_pool:v1', row.owner_id, row.provider, row.base_url, row.model, row.expires_at]));
+}
+
+async function encryptKey(env: Env, row: KeyContext, plaintext: string) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: context(row) },
+    await poolKey(env), new TextEncoder().encode(plaintext));
+  return 'v1.' + btoa(String.fromCharCode(...iv)) + '.' + btoa(String.fromCharCode(...new Uint8Array(ciphertext)));
+}
+
+async function decryptKey(env: Env, row: KeyContext & { api_key: string }) {
+  const parts = row.api_key.split('.');
+  if (parts.length !== 3 || parts[0] !== 'v1') throw new Error('Invalid key envelope');
+  const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: decode(parts[1]), additionalData: context(row) },
+    await poolKey(env), decode(parts[2]));
+  return new TextDecoder().decode(plaintext);
+}
 
 // ===== Key 真实测试（后端调用，绕过 CORS）=====
 export async function testApiKey(
@@ -13,13 +44,19 @@ export async function testApiKey(
 ): Promise<{ pass: boolean; message: string }> {
   const base = baseUrl.replace(/\/+$/, '');
   try {
+    const url = new URL(base);
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash ||
+        !url.hostname.includes('.') || /^(?:\[|[\d.]+$)/.test(url.hostname) || url.hostname.endsWith('.localhost')) {
+      return { pass: false, message: '请使用不含凭据和查询参数的 HTTPS 服务域名' };
+    }
+    if (apiKey.length > 4096 || /\s/.test(apiKey)) return { pass: false, message: 'Key 格式错误' };
     if (provider === 'claude') {
       return await testClaudeKey(base, apiKey, model);
     } else {
       return await testOpenAIKey(base, apiKey, model);
     }
-  } catch (e: any) {
-    return { pass: false, message: '测试请求失败：' + (e.message || '网络错误') };
+  } catch {
+    return { pass: false, message: '服务地址无效或请求失败' };
   }
 }
 
@@ -29,6 +66,7 @@ async function testOpenAIKey(base: string, apiKey: string, model: string): Promi
   try {
     const res = await fetch(`${base}/v1/models`, {
       headers: { 'Authorization': `Bearer ${apiKey}` },
+      redirect: 'error',
       signal: AbortSignal.timeout(10000)
     });
     if (res.ok) {
@@ -55,6 +93,7 @@ async function testOpenAIKey(base: string, apiKey: string, model: string): Promi
         messages: [{ role: 'user', content: 'hi' }],
         max_tokens: 1
       }),
+      redirect: 'error',
       signal: AbortSignal.timeout(15000)
     });
     if (res.ok) {
@@ -63,10 +102,9 @@ async function testOpenAIKey(base: string, apiKey: string, model: string): Promi
     if (res.status === 401) {
       return { pass: false, message: 'Key 无效（401 未授权）' };
     }
-    const text = await res.text().catch(() => '');
-    return { pass: false, message: `测试失败（HTTP ${res.status}）：${text.slice(0, 100)}` };
-  } catch (e: any) {
-    return { pass: false, message: 'chat 请求失败：' + (e.message || '超时') };
+    return { pass: false, message: `测试失败（HTTP ${res.status}）` };
+  } catch {
+    return { pass: false, message: '服务地址无效或请求失败' };
   }
 }
 
@@ -85,6 +123,7 @@ async function testClaudeKey(base: string, apiKey: string, model: string): Promi
         max_tokens: 1,
         messages: [{ role: 'user', content: 'hi' }]
       }),
+      redirect: 'error',
       signal: AbortSignal.timeout(15000)
     });
     if (res.ok) {
@@ -93,18 +132,10 @@ async function testClaudeKey(base: string, apiKey: string, model: string): Promi
     if (res.status === 401) {
       return { pass: false, message: 'Key 无效（401 未授权）' };
     }
-    const text = await res.text().catch(() => '');
-    return { pass: false, message: `测试失败（HTTP ${res.status}）：${text.slice(0, 100)}` };
-  } catch (e: any) {
-    return { pass: false, message: 'Claude 请求失败：' + (e.message || '超时') };
+    return { pass: false, message: `测试失败（HTTP ${res.status}）` };
+  } catch {
+    return { pass: false, message: '服务地址无效或请求失败' };
   }
-}
-
-// 遮罩 key：sk-abc...wxyz
-export function maskKey(key: string): string {
-  if (!key) return '—';
-  if (key.length <= 12) return key.slice(0, 3) + '***' + key.slice(-2);
-  return key.slice(0, 6) + '••••' + key.slice(-4);
 }
 
 // ===== Handler：提交 key =====
@@ -133,18 +164,24 @@ export async function handleKeySubmit(request: Request, env: any): Promise<Respo
     return json({ error: '存留天数 1-7 天' }, 400, request);
   }
 
+  if (apiKey.length > 4096 || [baseUrl, model, description].some(value => value.includes(apiKey))) {
+    return json({ error: '请勿在公开信息中填入 Key' }, 400, request);
+  }
+  const expiresAt = new Date(Date.now() + days * 86400000).toISOString();
+  const encrypted = await encryptKey(env, {
+    owner_id: user.id, provider, base_url: baseUrl, model, expires_at: expiresAt
+  }, apiKey);
+
   // 真实测试 key
   const test = await testApiKey(provider, baseUrl, apiKey, model);
   if (!test.pass) {
     return json({ error: 'Key 测试未通过：' + test.message }, 400, request);
   }
 
-  const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
-
   const result = await env.DB.prepare(`
     INSERT INTO key_pool (provider, base_url, api_key, model, description, owner_id, owner_name, days, expires_at, status, test_status, test_message, required_credits, max_claimers, claimed_count)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 'pass', ?, ?, ?, 0)
-  `).bind(provider, baseUrl, apiKey, model, description, user.id, user.username, days, expiresAt, test.message, requiredCredits, maxClaimers).run();
+  `).bind(provider, baseUrl, encrypted, model, description, user.id, user.username, days, expiresAt, test.message, requiredCredits, maxClaimers).run();
 
   // 分享奖励：成功分享一个有效 key +20 积分（鼓励分享）
   await addCredits(env, user.id, 20);
@@ -159,7 +196,7 @@ export async function handleKeyList(request: Request, env: any): Promise<Respons
 
   // 标记过期
   await env.DB.prepare(
-    "UPDATE key_pool SET status = 'expired' WHERE status = 'active' AND expires_at < datetime('now')"
+    "UPDATE key_pool SET status = 'expired' WHERE status = 'active' AND datetime(expires_at) <= datetime('now')"
   ).run();
 
   const { results } = await env.DB.prepare(`
@@ -306,13 +343,16 @@ export async function handleKeyView(request: Request, env: any, id: string): Pro
   ).bind(user.id, row.id).first();
 
   if (isOwner || claim) {
+    if (!['active', 'claimed_out'].includes(row.status) || !(Date.parse(row.expires_at) > Date.now())) {
+      return json({ error: 'Key 已过期或撤回' }, 410, request);
+    }
     return json({
       success: true,
       data: {
         id: row.id,
         provider: row.provider,
         base_url: row.base_url,
-        api_key: row.api_key,
+        api_key: await decryptKey(env, row),
         model: row.model,
         description: row.description,
         owner_name: row.owner_name,
@@ -328,7 +368,7 @@ export async function handleKeyView(request: Request, env: any, id: string): Pro
   return json({
     success: false,
     error: '请先领取后再查看完整 Key',
-    masked_key: maskKey(row.api_key),
+    masked_key: '••••',
     required_credits: row.required_credits
   }, 403);
 }

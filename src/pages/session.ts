@@ -17,18 +17,13 @@ export const sessionScript = `
   let keyPoolTab = 'pool';
   // ===== 登录态 =====
   let currentUser = null;
-  function getToken() { return localStorage.getItem('apifree_token'); }
-  function authHeaders() {
-    const t = getToken();
-    return t ? { 'Authorization': 'Bearer ' + t, 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json' };
-  }
+  try { localStorage.removeItem('apifree_token'); } catch {}
+  function authHeaders() { return { 'Content-Type': 'application/json' }; }
   async function checkLogin() {
-    /* 页面门禁靠 HttpOnly cookie，localStorage 里没 token 也可能已经登录，
-       所以这里无条件问一次 /api/auth/me（同源请求会带上 cookie，authHeaders 为空也没关系） */
     try {
       const r = await fetch(API + '/api/auth/me', { headers: authHeaders() }).then(r=>r.json());
       if (r.success) currentUser = r.user;
-      else { localStorage.removeItem('apifree_token'); currentUser = null; }
+      else currentUser = null;
     } catch(e) {}
     updateAuthUI();
   }
@@ -47,7 +42,7 @@ export const sessionScript = `
 
   // ===== 站内通知 =====
   async function loadNotifBadge() {
-    if (!getToken() && !currentUser) return;
+    if (!currentUser) return;
     try {
       const r = await fetch(API + '/api/notifications', { headers: authHeaders() }).then(r=>r.json());
       let total = (r.success && r.unread) ? r.unread : 0;
@@ -177,8 +172,8 @@ export const sessionScript = `
         '<option value="openai">OpenAI 兼容（gpt 系列 / 中转站）</option>' +
         '<option value="claude">Claude 兼容（anthropic 系列）</option>' +
       '</select></div>' +
-      '<div class="field"><label>API 网址 (base_url)</label><input id="ksUrl" placeholder="https://api.openai.com"></div>' +
-      '<div class="field"><label>API Key</label><input id="ksKey" placeholder="sk-..." style="font-family:IBM Plex Mono,monospace;font-size:12px"></div>' +
+      '<div class="field"><label>API 网址（仅 HTTPS，测试时会发送 Key，请确认可信）</label><input id="ksUrl" placeholder="https://api.openai.com"></div>' +
+      '<div class="field"><label>API Key</label><input type="password" autocomplete="off" id="ksKey" placeholder="sk-..." style="font-family:IBM Plex Mono,monospace;font-size:12px"></div>' +
       '<div class="field"><label>模型名</label><input id="ksModel" placeholder="gpt-4o / claude-3-haiku-20240307"></div>' +
       '<div class="field"><label>简介（可选）</label><input id="ksDesc" placeholder="如：免费额度中转，支持 GPT-4o"></div>' +
       '<div class="modal-row" style="gap:8px">' +

@@ -1,0 +1,137 @@
+/** npm run build first. Isolated D1, no external accounts or provider traffic. */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Script } from 'node:vm';
+import { Miniflare } from 'miniflare';
+import worker from '../dist/_worker.js';
+
+const mf = new Miniflare({ workers: [{ config: {
+  name: 'security-tests', compatibilityDate: '2025-12-01',
+  manifest: { mainModule: 'test.mjs', modules: { 'test.mjs': {type:'esm',contents:'export default {}'} } },
+  env: { DB: {type:'d1',id:'isolated'} }
+} }] });
+const originalFetch = globalThis.fetch;
+const realNow = Date.now;
+try {
+  const DB = await mf.getD1Database('DB');
+  const schema = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8');
+  await DB.batch(schema.replace(/--.*$/gm, '').split(';').filter(s => s.trim()).map(s => DB.prepare(s)));
+  const env = { DB, JWT_SECRET: crypto.randomUUID(), KEY_POOL_SECRET: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64') };
+  const origin = 'https://example.org';
+  let now = realNow();
+  Date.now = () => now;
+  async function call(path, cookie = '', body, headers = {}, settings = env) {
+    const tasks = [];
+    const req = new Request(origin + path, {
+      method: body ? 'POST' : 'GET', body: JSON.stringify(body),
+      headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json', 'CF-Connecting-IP': '192.0.2.1', ...headers }
+    });
+    const response = await worker.fetch(req, settings, {waitUntil(task) { tasks.push(task); }});
+    await Promise.all(tasks);
+    if (path.startsWith('/api/')) assert.match(response.headers.get('cache-control'), /no-store/);
+    return response;
+  }
+  const password = crypto.randomUUID();
+  async function auth(username, mode = 'login', admin = 0) {
+    const r = await call('/api/auth/' + mode, '', { username, email: username + '@example.org', password });
+    assert.equal(r.status, 200);
+    const data = await r.json();
+    assert.equal(data.user.admin_level, admin);
+    assert(!('token' in data) && !('password_hash' in data.user));
+    const raw = r.headers.get('set-cookie');
+    assert.match(raw, /HttpOnly; SameSite=Lax; Secure/);
+    assert(raw.includes('Max-Age=' + (admin ? 28800 : 604800)));
+    return raw.split(';')[0];
+  }
+  const me = '/api/auth/me';
+  const logs = '/api/admin/logs';
+  const first = await auth('first', 'register');
+  assert.equal((await call(me, first)).status, 200);
+  assert.equal((await call(logs, first)).status, 403);
+  assert.equal((await call(me, '', undefined, {Authorization: 'Bearer ' + first.split('=')[1]})).status, 401);
+  assert.equal((await call('/api/auth/logout', first, {}, {Origin:'https://other.example'})).status, 403);
+  assert.equal((await call('/api/auth/logout', first, {}, {'Sec-Fetch-Site':'cross-site'})).status, 403);
+  assert.equal((await call(me, first)).status, 200);
+  assert.match((await call('/api/auth/logout', first, {})).headers.get('set-cookie'), /Max-Age=0/);
+  assert.equal((await call(me, first)).status, 401);
+  await DB.prepare('UPDATE users SET is_admin=1,admin_level=2 WHERE id=1').run();
+  const owner = await auth('first','login',2);
+  const member = await auth('member','register');
+  assert.equal((await call('/api/admin/promote', owner, {identifier:'member'})).status, 200);
+  assert.equal((await call(me, member)).status, 401);
+  const admin = await auth('member','login',1);
+  assert.equal((await call(logs, admin)).status, 200);
+  assert.equal((await call('/api/admin/admins', admin)).status, 403);
+  assert.equal((await call('/api/admin/demote', owner, {user_id:2})).status, 200);
+  assert.equal((await call(logs, admin)).status, 401);
+  const user = await auth('member');
+  const other = await auth('other','register');
+  const record = {provider:'openai', model:'demo', base_url:'https://provider.example.org', api_key:crypto.randomUUID(), max_claimers:1};
+  globalThis.fetch = async (url, opts) => {
+    assert.equal(url, record.base_url + '/v1/models');
+    assert.equal(opts.redirect, 'error');
+    return new Response('{}');
+  };
+  const submit = '/api/keys/submit';
+  const view = '/api/keys/1/view';
+  assert.equal((await call(submit, user, {...record,base_url:'http://provider.example.org'})).status, 400);
+  assert.equal((await call(submit, user, record)).status, 200);
+  assert.equal((await call(submit, user, record)).status, 200);
+  const rows = (await DB.prepare('SELECT * FROM key_pool ORDER BY id').all()).results;
+  assert(!JSON.stringify(rows).includes(record.api_key));
+  assert.match(rows[0].api_key, /^v1\./);
+  assert.notEqual(rows[0].api_key, rows[1].api_key);
+  assert.equal((await call(view, other)).status, 403);
+  assert.equal((await call(view, owner)).status, 403);
+  assert.equal((await (await call(view, user)).json()).data.api_key, record.api_key);
+  assert.equal((await call('/api/keys/1/claim', other, {})).status, 200);
+  assert.equal((await (await call(view, other)).json()).data.api_key, record.api_key);
+  assert(!(await (await call('/api/keys', other)).text()).includes(record.api_key));
+  assert.equal((await call('/api/keys/1/delete', user, {})).status, 200);
+  assert.equal((await call(view, other)).status, 410);
+  await DB.prepare("UPDATE key_pool SET model='changed' WHERE id=2").run();
+  const failed = await call('/api/keys/2/view', user);
+  assert.equal(failed.status,500);
+  assert(!(await failed.text()).includes(record.api_key));
+  assert.equal((await call(submit, user, record, {}, {...env,KEY_POOL_SECRET:undefined})).status,500);
+  globalThis.fetch = originalFetch;
+
+  now += 300000;
+  const attempt = (n, ip) => call('/api/auth/login','',{email:n+'@example.org',password},{'CF-Connecting-IP':ip});
+  const hits = await Promise.all(Array.from({length:11},(_,i) => attempt('missing','192.0.2.'+(i+2))));
+  assert.equal(hits.filter(r => r.status === 401).length,10);
+  assert(+hits.find(r => r.status === 429).headers.get('retry-after') > 0);
+  for (let i=0; i<21; i++) assert.equal((await attempt(i,'192.0.2.30')).status,i<20?401:429);
+  for (let i=0; i<6; i++) assert.equal((await call('/api/auth/register','',{email:'other@example.org',password,username:'other'})).status,i<5?409:429);
+  const stats = (await (await call(logs,owner)).json()).security;
+  assert.equal(stats.throttled,3);
+  assert.equal(stats.login_failed,30);
+  assert(stats.admin_denied >= 3 && stats.key_denied >= 2 && stats.origin_blocked === 2);
+  const counters = JSON.stringify((await DB.prepare('SELECT * FROM security_counts').all()).results);
+  assert(!/192\.0\.2\.|example\.org/.test(counters) && !counters.includes(password));
+  now += 300000;
+  assert.equal((await attempt('missing','192.0.2.30')).status,401);
+  now += 8*3600000;
+  assert.equal((await call(logs,owner)).status,401);
+  assert.equal((await call(me,user)).status,200);
+  now += 7*86400000;
+  assert.equal((await call(me,user)).status,401);
+
+  const fresh = await auth('first','login',2);
+  assert.equal((await call('/admin')).status,302);
+  assert.equal((await call('/admin',await auth('member'))).status,403);
+  for (const path of ['/login','/admin','/account','/submit','/exchange']) {
+    const page = await call(path, path === '/login' ? '' : fresh);
+    assert.equal(page.status,200,path);
+    const html = await page.text();
+    assert(!/Bearer |(?:get|set)Item\(['"]apifree_token/.test(html),path);
+    for (const script of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Script(script[1]);
+  }
+  console.log('PASS: local D1 sessions, logout, role changes, key encryption and access, limits, monitoring, page scripts');
+} finally {
+  Date.now = realNow;
+  globalThis.fetch = originalFetch;
+  await mf.dispose();
+}
+// The bundled site also starts long-lived timers in Node.
+process.exit(0);

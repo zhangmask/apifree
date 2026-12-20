@@ -8,9 +8,7 @@ import type { PublicComponents } from './contracts';
 
 /** 记一笔「谁在哪儿点了还没开放的入口」。失败就算了，不能让按钮卡住。 */
 function trackClick(target: string) {
-  const token = localStorage.getItem('apifree_token');
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (token) headers.Authorization = 'Bearer ' + token;
   return fetch('/api/track', {
     method: 'POST', headers,
     body: JSON.stringify({ target, page: location.pathname + location.search, locale: document.documentElement.lang === 'en' ? 'en' : 'zh' })

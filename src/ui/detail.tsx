@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ArrowUpRight, ListChecks, ShieldCheck, X } from 'lucide-react';
 import { ListingStatus } from './archive';
 import { BouncyAccordion } from './components/motion/bouncy-accordion';
@@ -6,9 +6,7 @@ import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbP
 import { Button, ButtonLink } from './components/motion/button/base';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from './components/motion/card';
 import { Drawer } from './components/motion/drawer';
-import type { ClaimInfo, ListingDetail } from './contracts';
-
-const lockedClaim: ClaimInfo = { officialUrl: null, originalUrl: null, steps: [] };
+import type { ListingDetail } from './contracts';
 
 function FactList({ rows }: { rows: [string, string][] }) {
   return <dl className="facts">
@@ -16,41 +14,12 @@ function FactList({ rows }: { rows: [string, string][] }) {
   </dl>;
 }
 
-export function Detail({ id, kind, locale, title, summary, platform, state, status, value, sponsor, published, submitter, path, subcategory, facts, requirements, claim: initialClaim, usage, locked, officialLabel, loginHref }: ListingDetail) {
-  const [claim, setClaim] = useState(initialClaim);
+export function Detail({ kind, locale, title, summary, platform, state, status, value, sponsor, published, submitter, path, subcategory, facts, requirements, claim, usage, locked, officialLabel, loginHref }: ListingDetail) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const t = (zh: string, en: string) => locale === 'en' ? en : zh;
   const guideLabel = state === 'ended' ? t('参与说明', 'Listing guide') : kind === 'events' ? t('报名指南', 'Registration guide') : t('领取指南', 'Claim guide');
   const closeLabel = t('关闭指南', 'Close guide');
   const hasGuide = claim.steps.length > 0 || ((kind === 'api' || kind === 'events') && (locked || claim.officialUrl || usage));
-  const jsonHref = `/api/content/${id}`;
-
-  useEffect(() => {
-    if (!locked) return;
-    let request: AbortController | undefined;
-    function readClaim() {
-      request?.abort();
-      const token = localStorage.getItem('apifree_token');
-      if (!token) {
-        // 官方入口对未登录也开放，清空时只清掉「领取步骤」，入口链接保留
-        setClaim({ ...lockedClaim, officialUrl: initialClaim.officialUrl, originalUrl: initialClaim.originalUrl });
-        setDrawerOpen(false);
-        return;
-      }
-      const controller = request = new AbortController();
-      void fetch(jsonHref, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal }).then(async response => {
-        if (!response.ok) return;
-        const { data } = await response.json<{ data: { claim: { official_url: string | null; steps: string[] } } }>();
-        if (!controller.signal.aborted) setClaim({ officialUrl: data.claim.official_url, steps: data.claim.steps, originalUrl: initialClaim.originalUrl });
-      }).catch(() => {});
-    }
-    if (localStorage.getItem('apifree_token')) readClaim();
-    window.addEventListener('rhinoloot:session', readClaim);
-    return () => {
-      window.removeEventListener('rhinoloot:session', readClaim);
-      request?.abort();
-    };
-  }, [initialClaim, jsonHref, locked]);
 
   const officialLink = claim.officialUrl && <ButtonLink data-official="1" href={claim.officialUrl} target="_blank" rel="noopener noreferrer" className="detail-btn detail-btn-primary">
     {officialLabel}<ArrowUpRight size={16} aria-hidden />

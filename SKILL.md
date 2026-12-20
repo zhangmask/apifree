@@ -20,38 +20,40 @@ description: "Distill raw material (text/URL/file) into a structured post and au
 用户本次或历史消息中明确说过"直接发 / 不用确认" → 跳过确认直接进入第 3 步。
 
 ### 第 3 步：鉴权
-1. 读取同目录 `auth.local.md`（格式见文末）取 email / password。文件缺失或为空 → 向用户询问一次管理员账号，写入该文件再继续（该文件名匹配 `.gitignore` 的 `*.local.md` 规则，不会被提交）。询问时如果同目录存在 `auth.example.md`，提示用户可自行复制填写。
-2. API 登录：
+1. 由管理员在本机配置忽略提交的 `auth.local.md`，格式见文末。不要在聊天中索取或输出密码和 Cookie。
+2. 在同一个 PowerShell 进程中登录并发布。使用内存会话自动管理 HttpOnly Cookie，管理员会话有效期 8 小时。
    ```powershell
-   [IO.File]::WriteAllText("$env:TEMP\rh_login.json", '{"email":"<email>","password":"<password>"}')
-   curl.exe -s -X POST https://rhinoloot.pages.dev/api/auth/login -H "Content-Type: application/json" --data-binary "@$env:TEMP\rh_login.json"
+   $fields = @(Get-Content -LiteralPath ./auth.local.md -Encoding UTF8)
+   $login = @{
+     email = ($fields -match '^email:' -replace '^email:\s*','')[0]
+     password = ($fields -match '^password:' -replace '^password:\s*','')[0]
+   } | ConvertTo-Json
+   $base = 'https://rhinoloot.pages.dev'
+   $me = Invoke-RestMethod -Method Post -Uri "$base/api/auth/login" -SessionVariable rh -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($login))
+   if ($me.user.is_admin -ne 1) { throw '无发布权限' }
    ```
-   成功 → 记下 `.token`（JWT，约 30 天有效），并确认响应 `user.is_admin` 为 1，否则无发布权限。登录后无需缓存 token，每次发布前重新登录即可（一次请求的开销，换来永不过期）。
-3. 登录失败（改密等）→ Plan B 浏览器辅助鉴权：调用 TRAE-browseruse 打开 https://rhinoloot.pages.dev/admin ，用 browser_waiting_for_user_interaction 让用户手动登录，完成后在页面执行 `localStorage.getItem('apifree_token')` 取 token，继续第 4 步。
+3. 如果登录失败，停止发布并请管理员在本机检查凭据。任务结束时执行 `Invoke-RestMethod -Method Post -Uri "$base/api/auth/logout" -WebSession $rh` 撤销会话。
 
 ### 多管理员说明
-- 本技能随仓库分发，但**凭据不入库**：每位管理员在本机首次使用时，AI 会询问一次账号并写入本机 `auth.local.md`（或手动复制 `auth.example.md` 改名填写），之后免问。
-- 一台机器一份凭据；多人共用一台机器时不要共用凭据文件，各自走 Plan B 浏览器辅助鉴权（登录的是谁，就以谁的身份发布）。
+- 不同管理员使用各自的本地凭据和会话。
 - 发布归属：后端会记录 `submitted_by`（发布者 id）与审计日志，谁登录就以谁的账号发布、谁担责。
 - 权限差异：admin_level 1 普通管理员可发布/删除；admin_level 2 超级管理员额外可管理管理员列表。发布技能对两者等价。
 
 ### 第 4 步：发布
-**PowerShell 下 JSON 一律先写入临时文件再 `--data-binary`，禁止用 -d 内联（转义必坏）。推荐 hashtable + ConvertTo-Json：**
+使用 UTF-8 编码发布 JSON。
 ```powershell
 $body = @{ platform=".."; title=".."; main_cat=".."; sub_cat=".."; description="..";
   content_md=".."; tags=@("标签1"); benefit_type="free_tier"; source_url=".."
   # extra_data = @{ ... }  # api 板块必看下方规则
 } | ConvertTo-Json -Depth 5
-[IO.File]::WriteAllText("$env:TEMP\rh_pub.json", $body)
-$tok = "<token>"
-curl.exe -s -X POST https://rhinoloot.pages.dev/api/admin/add -H "Authorization: Bearer $tok" -H "Content-Type: application/json" --data-binary "@$env:TEMP\rh_pub.json"
+Invoke-RestMethod -Method Post -Uri "$base/api/admin/add" -WebSession $rh -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($body))
 ```
 成功响应：`{"success":true,"id":N,"message":"已发布"}`
 
 ### 第 5 步：验证与汇报
 - `curl.exe -s https://rhinoloot.pages.dev/api/content/<id>` 应返回 `success:true`
 - 汇报用户：标题 + 链接 https://rhinoloot.pages.dev/content/<id> + 分类 + 标签
-- 发错可撤：`POST /api/admin/delete`，body `{"activity_id":N}`（同一 Bearer token）
+- 发错可撤：`POST /api/admin/delete`，body `{"activity_id":N}`（同一 WebSession）
 
 ## 字段规范（/api/admin/add body）
 
@@ -100,7 +102,7 @@ curl.exe -s -X POST https://rhinoloot.pages.dev/api/admin/add -H "Authorization:
 ## 图片（可选）
 本地图片先上传换 URL 再插入 MD：
 ```powershell
-curl.exe -s -X POST https://rhinoloot.pages.dev/api/upload -H "Authorization: Bearer $tok" -H "Content-Type: image/png" --data-binary "@C:\path\img.png"
+Invoke-RestMethod -Method Post -Uri "$base/api/upload" -WebSession $rh -ContentType 'image/png' -InFile 'C:\path\img.png'
 # → {"success":true,"url":"/media/img/<uid>/<key>.png"}
 ```
 限制：≤1MB（超限 400），支持 png/jpg/webp/gif。在线图片直接贴原 URL。
@@ -108,7 +110,7 @@ curl.exe -s -X POST https://rhinoloot.pages.dev/api/upload -H "Authorization: Be
 ## 常见错误
 | 响应 | 原因 → 处理 |
 |---|---|
-| 401 未登录 | token 失效 → 回第 3 步重新登录 |
+| 401 未登录 | 会话失效 → 回第 3 步重新登录 |
 | 403 无权限 | 账号非管理员 → 换管理员账号 |
 | 400 请选择正确的分类 | main_cat/sub_cat 拼错 → 对照映射表 |
 | 400 平台和标题必填 | 字段遗漏 |
