@@ -240,6 +240,16 @@ export function getAdminPage(): string {
         if (p.success) pendingCount = p.data.length;
       } catch(e) {}
       switchTab('pending');
+      fetch('/api/admin/quota',{headers:authH()}).then(x=>x.json()).then(q=>{
+        if (q.success && (q.stale || q.level)) {
+          const notice = document.createElement('button');
+          notice.className = 'review-btn';
+          notice.textContent = '资源额度 · ' + (q.stale ? '采集延迟' : quotaModes[q.level]);
+          notice.onclick = () => switchTab('quota');
+          const content = document.getElementById('content');
+          content.before(notice);
+        }
+      }).catch(()=>{});
     } catch(e) { showLogin(); }
   }
 
@@ -285,6 +295,7 @@ export function getAdminPage(): string {
         adminTab +
         '<button class="tab '+(tab==='analytics'?'active':'')+'" onclick="switchTab(&#39;analytics&#39;)">访问统计</button>' +
         '<button class="tab '+(tab==='security'?'active':'')+'" onclick="switchTab(&#39;security&#39;)">安全事件</button>' +
+        '<button class="tab '+(tab==='quota'?'active':'')+'" onclick="switchTab(&#39;quota&#39;)">资源额度</button>' +
         '<button class="tab '+(tab==='logs'?'active':'')+'" onclick="switchTab(&#39;logs&#39;)">操作日志</button>' +
       '</div>' +
       '<div id="tabBody"></div>';
@@ -294,6 +305,7 @@ export function getAdminPage(): string {
     else if (tab === 'admins') loadAdmins();
     else if (tab === 'analytics') loadAnalytics();
     else if (tab === 'security') loadSecurity();
+    else if (tab === 'quota') loadQuota();
     else loadLogs();
   }
 
@@ -873,6 +885,45 @@ export function getAdminPage(): string {
           '<div style="font-size:11px;color:var(--ink-3);letter-spacing:.04em">' + label + '</div>' +
           '<div style="font-size:26px;font-weight:700;' + "font-family:'IBM Plex Mono',monospace" + ';margin-top:4px">' + value + '</div>' +
           (sub ? '<div style="font-size:11px;color:var(--ink-3);margin-top:2px">' + sub + '</div>' : '') + '</div>';
+  }
+
+  const quotaModes = {
+    0:'正常运行', 70:'用量提醒 · 继续完整统计',
+    85:'节省用量 · 暂停浏览量和 Bot 访问明细，延长列表及推荐缓存',
+    95:'优先保障浏览和登录 · 暂停自动点击统计，保留用户主动反馈和安全防御'
+  };
+  async function loadQuota() {
+    const body = document.getElementById('tabBody');
+    body.innerHTML = '<div class="empty" role="status">正在读取额度…</div>';
+    try {
+      const r = await fetch('/api/admin/quota', {headers:authH()}).then(x=>x.json());
+      if (!r.success) throw new Error(r.error || '读取失败');
+      const date = ms => new Date(ms).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
+      const format = (n,bytes) => bytes ? (n/1e6).toLocaleString('zh-CN',{maximumFractionDigits:2})+' MB' : n.toLocaleString('zh-CN');
+      const usage = r.current;
+      const bar = (key,title,site) => {
+        const n = usage[key], cap = r.limits[key], percent = 100*n/cap;
+        const bytes = key.includes('storage');
+        const color = percent >= 95 ? '#bd3936' : percent >= 85 ? '#b75a21' : percent >= 70 ? '#98691c' : 'var(--moss)';
+        const detail = site ? ' · 其中本站 '+format(usage[site],bytes) : '';
+        return '<section style="flex:1 1 290px;border:1px solid var(--rule);padding:16px;background:var(--surface)"><strong>'+title+
+          '</strong><b style="float:right;color:'+color+'">'+percent.toFixed(2)+'%</b>'+
+          '<progress aria-label="'+title+'" max="100" value="'+Math.min(percent,100)+'" style="width:100%;display:block;height:12px;margin:12px 0;accent-color:'+color+'"></progress>'+
+          '<div>'+format(n,bytes)+' / '+format(cap,bytes)+'</div><div class="log-meta">剩余 '+format(Math.max(0,cap-n),bytes)+detail+'</div></section>';
+      };
+      const state = r.stale ? (usage ? '采集延迟 · 沿用今日最后一次读数' : '暂无今日数据，未按旧读数降级') : '采集正常';
+      body.innerHTML = '<div class="security-tools"><strong>Cloudflare · 免费版参考额度</strong><button class="review-btn" onclick="loadQuota()">刷新</button></div>'+
+        '<div class="log-item" role="status"><strong style="color:var('+(r.stale || r.level ? '--accent':'--moss')+')">'+state+'</strong>'+
+        (usage ? ' · '+quotaModes[r.level] : '')+'<div class="log-meta">北京时间 · 最近采集 '+(r.observed ? date(r.observed) : '暂无')+
+        ' · 每日额度重置 '+date(r.reset)+'</div></div>'+
+        (usage ? '<div class="security-grid">'+bar('requests','动态请求 / 天','site_requests')+
+        bar('reads','D1 读取行数 / 天','site_reads')+bar('writes','D1 写入行数 / 天','site_writes')+
+        bar('storage','账号 D1 存储','site_storage')+bar('site_storage','本站单库容量')+'</div>' : '')+
+        '<p class="log-meta">按账号合计，含其他项目。每 5 分钟采集，统计可能延迟，超过 15 分钟标为过期。存储不按日清零。此处按免费版上限估算，不代表实际账单。</p>'+
+        '<p class="log-meta">任一项达到 70% 提醒，85% 减少统计，95% 优先保障核心功能。用量回落后自动恢复。登录、权限检查和搜索收录规则始终保留。</p>';
+    } catch(e) {
+      body.innerHTML = '<div class="empty" role="alert">无法读取额度 · '+escapeHtml(e.message)+' <button class="review-btn" onclick="loadQuota()">重试</button></div>';
+    }
   }
 
   async function loadSecurity(hours=24, risk=0, offset=0) {

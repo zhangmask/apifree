@@ -180,8 +180,9 @@ const siteScript = String.raw`
       }
     } catch (e) {}
     const lang = document.documentElement.lang === 'en' ? 'en' : 'zh';
+    const mode = document.querySelector('meta[name="metrics-mode"]')?.content;
     function send(payload) {
-      if (ignore()) return;
+      if (ignore() || mode === 'feedback' || (mode === 'clicks' && payload.event === 'pv')) return;
       const body = JSON.stringify(payload);
       try {
         if (navigator.sendBeacon) {

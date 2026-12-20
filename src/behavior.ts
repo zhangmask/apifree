@@ -44,6 +44,16 @@ function distinct(env: Env, source: string, bucket: number, kind: string, value:
 
 // Avoid repeat D1 writes during a ban. Cold isolates read the expiry from D1.
 const bans = new Map<string,number>();
+const burstCooldown = new Map<string,number>();
+// A single source can retry hundreds of times. Record the transition once in this isolate,
+// while the D1 counter still measures every hit up to the hard stop across isolates.
+const reported = new Map<string,number>();
+function firstReport(key:string, bucket:number) {
+  if (reported.get(key) === bucket) return false;
+  if (reported.size >= 1024) reported.delete(reported.keys().next().value!);
+  reported.set(key,bucket);
+  return true;
+}
 function suspended(source: string, until: number) {
   if (bans.size >= 1024) bans.delete(bans.keys().next().value!);
   bans.set(source,until);
@@ -68,36 +78,51 @@ export async function checkBehavior(request: Request, env: Env, path: string) {
   const cached = bans.get(source);
   if (cached && cached > now) return { denied:limited(cached) };
   const bucket = now - now % minute;
+  const publicRead = !probe && ['GET','HEAD'].includes(request.method) && !path.startsWith('/api/admin/');
+  if (publicRead && (burstCooldown.get(source) || 0) > now) return {denied:limited(bucket+minute)};
   const detail = path.match(/^\/(?:api\/)?content\/(\d+)\/?$/)?.[1];
-  const statements = [
+  const token = detail && Number.isSafeInteger(Number(detail)) ? ','+Number(detail)+',' : '';
+  const count = probe
+    ? env.DB.prepare("INSERT INTO security_counts(bucket,event,subject,hits) VALUES(?,'probe',?,1) ON CONFLICT(bucket,event,subject) DO UPDATE SET hits=hits+1 RETURNING hits,0 AS total")
+      .bind(bucket,source)
+    : env.DB.prepare(`INSERT INTO browse_windows(bucket,source,hits,details,total) VALUES(?,?,1,?,?)
+        ON CONFLICT(bucket,source) DO UPDATE SET hits=hits+1,
+          details=CASE WHEN total<25 AND instr(details,excluded.details)=0 THEN details||excluded.details ELSE details END,
+          total=total+(total<25 AND instr(details,excluded.details)=0)
+        WHERE hits<=180 RETURNING hits,total`).bind(bucket,source,token,token ? 1 : 0);
+  // One atomic counter also tracks up to 25 unique detail IDs. Empty tokens never add an ID.
+  const [restriction, window] = await env.DB.batch<Record<string,number>>([
     env.DB.prepare("SELECT until_ms FROM security_events WHERE source=? AND action='ban' AND until_ms>? ORDER BY until_ms DESC LIMIT 1")
-      .bind(source,now),
-    env.DB.prepare("INSERT INTO security_counts(bucket,event,subject,hits) VALUES(?,?,?,1) ON CONFLICT(bucket,event,subject) DO UPDATE SET hits=hits+1 RETURNING hits")
-      .bind(bucket,probe ? 'probe' : 'dynamic',source)
-  ];
-  if (detail && Number.isSafeInteger(Number(detail))) statements.push(...distinct(env,source,bucket,'detail',String(Number(detail))));
-  const rows = await env.DB.batch<Record<string,number>>(statements);
-  const active = rows[0].results[0]?.until_ms;
+      .bind(source,now), count
+  ]);
+  const active = restriction.results[0]?.until_ms;
   if (active) return { denied:suspended(source,active) };
-  const hits = rows[1].results[0].hits;
+  const until = bucket + minute;
+  const entry = window.results[0];
+  if (!entry || entry.hits > 180) {
+    if (!publicRead) return {source};
+    if (burstCooldown.size >= 1024) burstCooldown.delete(burstCooldown.keys().next().value!);
+    burstCooldown.set(source,until);
+    if (entry) await logSecurity(request,env,'burst','throttle',2,entry.hits,until,source);
+    return {denied:limited(until)};
+  }
+  const {hits,total} = entry;
   if (probe) {
     if (hits >= 3) return { denied:await restrict(request,env,source,'sensitive_probe',hits) };
     await logSecurity(request,env,'sensitive_probe','deny',2,hits,0,source);
     return { denied:Response.json({ error:'Not Found' },{status:404,headers:{'Cache-Control':'no-store'}}) };
   }
-  const total = rows[3]?.results[0]?.total || 0;
-  const until = bucket + minute;
-  if (total > 24) {
-    await logSecurity(request,env,'detail_sweep','login',2,total,until,source);
+  if (detail && total > 24) {
+    if (firstReport('detail:'+source,bucket)) {
+      await logSecurity(request,env,'detail_sweep','login',2,total,until,source);
+    }
     return { denied:gate(request,true,until) };
   }
-  if (hits > 60 && ['GET','HEAD'].includes(request.method) && !path.startsWith('/api/admin/')) {
-    if (hits > 180) {
-      await logSecurity(request,env,'burst','throttle',2,hits,until,source);
-      return { denied:limited(until) };
-    }
+  if (hits > 60 && publicRead) {
     if (!await hasBrowsePass(request,env,source)) {
-      await logSecurity(request,env,'burst','verify',1,hits,until,source);
+      if (firstReport('burst:'+source,bucket)) {
+        await logSecurity(request,env,'burst','verify',1,hits,until,source);
+      }
       return { denied:gate(request,false,until) };
     }
   }

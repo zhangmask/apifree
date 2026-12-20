@@ -1,7 +1,7 @@
 import type { Env } from '../index';
 import { getUserFromRequest } from '../auth';
 import { EVENT_PERK_TAGS } from '../tag_pools';
-import { activityTime, asText, catalogEntry, categoryLabel, getLocale, loadContentRow, machineEntry, safeUrl, subLabel, wording, type Entry, type Locale } from '../catalog';
+import { activityTime, asText, catalogEntry, categoryLabel, getLocale, loadContentRow, relatedContent, machineEntry, safeUrl, subLabel, wording, type Entry, type Locale } from '../catalog';
 import { codePanel } from './home';
 import { dateLabel, escapeHtml as esc, renderSitePage, renderWidget, scriptJson, siteHref, stateLabel } from './site';
 import type { ListingDetail } from '../ui/contracts';
@@ -205,10 +205,7 @@ export async function getContentPage(env: Env, id: number, request: Request) {
     asText(entry.extra.benefit_note) && !entry.usage ? `<section class="detail-section"><h2>${t('使用条件', 'Usage conditions')}</h2><p>${esc(entry.extra.benefit_note)}</p></section>` : '',
     row.content_md || description && description !== summary ? `<section class="detail-section body-md">${description && description !== summary ? `<p>${esc(description)}</p>` : ''}${renderMarkdown(row.content_md || '')}</section>` : '',
   ].join('');
-  const related = await env.DB.prepare(`SELECT id, title FROM activities
-    WHERE status = 'approved' AND main_cat = ? AND id <> ?
-    ORDER BY (sub_cat = ?) DESC, (platform = ?) DESC, updated_at DESC, id DESC LIMIT 3`)
-    .bind(row.main_cat, id, row.sub_cat, row.platform).all<{ id: number; title: string }>();
+  const related = await relatedContent(env.DB, row);
   const body = `<article class="wrap reading listing-reading" data-content-id="${id}">
     ${renderWidget('detail', detail, header)}
     ${cover ? `<figure class="detail-cover"><img src="${esc(cover)}" alt="" loading="lazy"></figure>` : ''}
@@ -225,8 +222,8 @@ export async function getContentPage(env: Env, id: number, request: Request) {
       <div class="tag-list"><button type="button" class="btn" data-result="success">${row.main_cat === 'api' ? t('领取成功', 'Claimed') : t('报名成功', 'Registered')}</button>
       <button type="button" class="btn" data-result="invalid">${t('已失效或条件有变', 'Expired or terms changed')}</button></div>
       <p class="muted" role="status"></p></section>` : ''}
-    ${related.results.length ? `<section class="detail-section"><h2>${t('相关档案', 'Related listings')}</h2>
-      <ul>${related.results.map(item => `<li><a class="link" href="${esc(siteHref('/content/' + item.id, locale))}">${esc(item.title)}</a></li>`).join('')}</ul></section>` : ''}
+    ${related.length ? `<section class="detail-section"><h2>${t('相关档案', 'Related listings')}</h2>
+      <ul>${related.map(item => `<li><a class="link" href="${esc(siteHref('/content/' + item.id, locale))}">${esc(item.title)}</a></li>`).join('')}</ul></section>` : ''}
     <div class="admin-detail-tools" id="detail-admin" hidden></div>
   </article>`;
   return renderSitePage({ url, title, description: snippet, canonical: '/content/' + id, kind: row.main_cat, body,

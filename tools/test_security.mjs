@@ -5,6 +5,7 @@ import { Script } from 'node:vm';
 import { Miniflare } from 'miniflare';
 import worker from '../dist/_worker.js';
 import { fingerprint } from '../src/auth.ts';
+import { quotaStatus } from '../src/quota.ts';
 import { makePuzzle } from '../src/registration-puzzle.ts';
 import { decode } from 'fast-png';
 
@@ -238,12 +239,36 @@ try {
   await DB.batch(Array.from({length:25},(_,i)=>DB.prepare(
     "INSERT INTO activities(id,title,source,source_url,platform,category,description,benefit_type,collected_at,status,main_cat) VALUES (?,'Local','official','https://example.org','demo','api','demo','credit',datetime('now'),'approved','api')"
   ).bind(i+1)));
+  let candidateReads = 0;
+  const instrumented = {...env,DB:new Proxy(DB,{get(target,property) {
+    if (property === 'prepare') return sql => {
+      if (sql.includes('SELECT id,title,sub_cat,platform')) candidateReads++;
+      return target.prepare(sql);
+    };
+    return typeof target[property]==='function' ? target[property].bind(target) : target[property];
+  }})};
+  for (const item of [1,2]) {
+    const rendered = await call('/content/'+item,user,undefined,{},instrumented);
+    assert.equal(rendered.status,200);
+    assert.match(await rendered.text(),/相关档案/);
+  }
+  assert.equal(candidateReads,1);
   assert.equal((await visit('/content/1')).status,200);
   for (let i=1;i<=24;i++) assert.equal((await visit('/api/content/'+i)).status,200);
   assert.equal((await visit('/api/content/25',pass)).status,401);
   assert.equal((await visit('/api/content/25',user)).status,200);
   assert.equal((await visit('/content/25','',{Accept:'text/html'})).status,302);
   assert.equal((await visit('/content/1')).status,401);
+  assert.equal((await visit(file)).status,200); // no detail login wall on unrelated pages
+  const packed = await DB.prepare('SELECT hits,total FROM browse_windows WHERE bucket=? AND source=?')
+    .bind(now-now%60000,source).first();
+  assert.equal(packed.total,25);
+  assert.equal(packed.hits,29);
+  assert.equal(await DB.prepare("SELECT COUNT(*) n FROM security_counts WHERE event GLOB 'detail:*'").first('n'),0);
+  await DB.prepare('UPDATE browse_windows SET hits=180 WHERE bucket=? AND source=?').bind(now-now%60000,source).run();
+  assert.equal((await visit(file,pass)).status,429);
+  assert.equal((await visit(file)).status,429);
+  assert.equal((await visit(file,user)).status,200);
   now += 60000;
   assert.equal((await visit('/content/1')).status,200);
   for (let i=0;i<15;i++) assert.equal((await visit('/local-missing?test='+i)).status,404);
@@ -270,12 +295,48 @@ try {
   assert(report.events.every(e=>e.risk===3 && e.source.length===10));
   assert(report.events.some(e=>e.reason==='sensitive_probe' && e.country==='GB' && e.peak===3));
   assert(report.events.some(e=>e.reason==='admin_sweep' && e.peak===4));
+  assert.equal(await DB.prepare("SELECT SUM(hits) n FROM security_events WHERE action='verify' AND reason='burst' AND source=?").bind(source).first('n'),1);
   const raw = JSON.stringify((await DB.prepare('SELECT * FROM security_events').all()).results);
   for(const value of ['omit-this-value','192.0.2.','Mozilla','@example.org',pass]) assert(!raw.includes(value));
   now += 30*60000;
   assert.equal((await visit(file)).status,200);
   assert.equal((await (await call(security+'?risk=3',owner)).json()).summary.active,0);
   console.log('PASS: search identity, burst verification, shared networks, detail limits, cooldowns, admin events and privacy');
+  const quotaPath = '/api/admin/quota';
+  assert.equal((await call(quotaPath)).status,401);
+  assert.equal((await call(quotaPath,user)).status,403);
+  const readQuota = async () => (await call(quotaPath,owner)).json();
+  assert.equal((await readQuota()).stale,true);
+  const setQuota = async (requests,reads,writes) => {
+    await DB.prepare('INSERT OR REPLACE INTO quota_usage VALUES(1,?,?,?,?,10,10,10,12345,123)')
+      .bind(now,requests,reads,writes).run();
+    return readQuota();
+  };
+  assert.equal((await setQuota(70000,1,1)).level,70);
+  assert.equal((await setQuota(1,4250000,1)).level,85);
+  assert.match(await (await call('/')).text(),/name="metrics-mode" content="clicks"/);
+  assert.equal((await (await call('/api/metrics','',{event:'pv',path:'/'})).json()).counted,false);
+  const critical = await setQuota(1,1,95000);
+  assert.equal(critical.level,95);
+  assert.equal(critical.stale,false);
+  const noon = Date.UTC(2026, 11, 19, 12);
+  const old = {...critical.current,observed:noon};
+  assert.equal(quotaStatus(old,noon+16*60000).stale,true);
+  assert.equal(quotaStatus(old,noon+16*60000).level,95);
+  assert.equal(quotaStatus(old,noon+12*3600000).level,0);
+  assert.equal(quotaStatus(old,noon+12*3600000).current,null);
+  assert.match(await (await call('/content/10')).text(),/name="metrics-mode" content="feedback"/);
+  assert.equal((await call('/api/content/10')).status,200);
+  assert.equal((await call('/browse?page=2')).status,302);
+  assert.equal((await call('/browse?page=2',user)).status,200);
+  assert.equal((await call('/sitemap.xml')).status,200);
+  assert.equal((await call('/robots.txt')).status,200);
+  assert.equal((await call('/api/content/10','',undefined,{'User-Agent':'Googlebot'},env,{botManagement:{verifiedBot:true}})).status,200);
+  assert.equal((await (await call('/api/metrics','',{event:'click',target:'nav',path:'/'})).json()).counted,false);
+  assert.equal((await call(quotaPath,user)).status,403);
+  await setQuota(1,1,1);
+  assert.doesNotMatch(await (await call('/')).text(),/<meta name="metrics-mode"/);
+  console.log('PASS: compact counters, quota boundaries, anonymous and protected content, search and recovery');
   now += 8*3600000;
   assert.equal((await call(logs,owner)).status,401);
   assert.equal((await call(me,user)).status,200);
@@ -301,6 +362,13 @@ try {
       }});
       assert.match(body.innerHTML,/敏感文件探测/);
       assert.match(body.innerHTML,/临时封禁/);
+      const renderQuota = new Script(script.replace(/init\(\);\s*$/, 'loadQuota();'));
+      await renderQuota.runInNewContext({window:{addEventListener(){}},document:{getElementById:()=>body},fetch:async url=>{
+        assert.equal(url,quotaPath);
+        return Response.json(critical);
+      }});
+      assert.match(body.innerHTML,/95.00%/);
+      assert.match(body.innerHTML,/优先保障浏览/);
     }
     if (path === '/login?mode=register') assert(html.includes('id="puzzleSlider"'));
     assert(!/Bearer |(?:get|set)Item\(['"]apifree_token/.test(html),path);

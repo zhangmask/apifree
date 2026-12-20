@@ -32,6 +32,7 @@ export function cleanupSecurity(env: Env, ctx: ExecutionContext) {
   nextCleanup = now + 60 * minute;
   ctx.waitUntil(env.DB.batch([
     env.DB.prepare('DELETE FROM security_events WHERE bucket < ?').bind(now - 7 * day),
+    env.DB.prepare('DELETE FROM browse_windows WHERE bucket < ?').bind(now - 2 * minute),
     env.DB.prepare('DELETE FROM security_counts WHERE bucket < ?').bind(now - day)
   ]).catch(() => { nextCleanup = now + minute; console.warn('Security cleanup unavailable'); }));
 }

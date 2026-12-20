@@ -45,9 +45,6 @@ export async function limitCrawler(request: Request, env: Env, path: string, gpt
       SELECT 1 FROM security_counts WHERE bucket >= ? AND bucket <= ? AND event=? AND subject=? AND hits > ?
     ) ON CONFLICT(bucket,event,subject) DO UPDATE SET hits=hits+1 RETURNING hits`)
     .bind(bucket,event,subject,bucket - 15 * minute,bucket,event,subject,hard).first<{hits:number}>();
-  if (row?.hits === 1) {
-    await env.DB.prepare('DELETE FROM security_counts WHERE bucket < ?').bind(bucket - day).run();
-  }
   if (!row || row.hits > hard) {
     const start = row ? bucket : await env.DB.prepare(`SELECT MAX(bucket) AS start FROM security_counts
       WHERE bucket >= ? AND bucket <= ? AND event=? AND subject=? AND hits > ?`)
@@ -134,9 +131,6 @@ export async function limitAuth(request: Request, env: Env, action: 'login' | 'r
   const ip = request.headers.get('CF-Connecting-IP') || 'local';
   const address = await fingerprint(env, 'ip:' + bucket + ':' + ip);
   const attempts = await count(env, bucket, action === 'login' ? 'login' : 'register_request', address);
-  if (attempts === 1) {
-    await env.DB.prepare('DELETE FROM security_counts WHERE bucket < ?').bind(bucket - day).run();
-  }
   if (action === 'login') {
     if (attempts <= 20 && await count(env, bucket, 'account', await fingerprint(env, 'account:' + bucket + ':' + email)) <= 10) return null;
   } else if (attempts <= 12) {
@@ -179,8 +173,7 @@ export function monitor(request: Request, response: Response, env: Env, ctx: Exe
   ctx.waitUntil(logSecurity(request,env,event,action,['key_denied','origin_blocked','server_error'].includes(event) ? 2 : 1)
     .catch(() => console.warn('Security event unavailable')));
   const bucket = Math.floor(Date.now() / windowMs) * windowMs;
-  ctx.waitUntil(count(env, bucket, event).then(async hits => {
-    if (hits === 1) await env.DB.prepare('DELETE FROM security_counts WHERE bucket < ?').bind(bucket - day).run();
+  ctx.waitUntil(count(env, bucket, event).then(hits => {
     if (hits === 10 || hits % 100 === 0) console.warn('security', { event, bucket, hits });
   }).catch(() => console.warn('Security counter write failed')));
 }

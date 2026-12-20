@@ -19,6 +19,17 @@ CREATE TABLE IF NOT EXISTS activities (
   extra_data TEXT,              -- 结构化 JSON（赛事时间线/奖金/主办方、API 参数等）
   is_llm_api INTEGER NOT NULL DEFAULT 0,  -- 是否大模型 API
   tags TEXT,                    -- 官方标签（逗号分隔，可检索）
+  source_tier TEXT,
+  channel_type TEXT,
+  value_level TEXT,
+  deadline TEXT,
+  quota_amount TEXT,
+  need_card INTEGER,
+  valid_until TEXT,
+  tier_code TEXT,
+  quality_grade TEXT,
+  verified_at TEXT,
+  import_batch TEXT,
   collect_group TEXT,
   -- 福利内容
   title TEXT NOT NULL,
@@ -248,3 +259,27 @@ CREATE TABLE IF NOT EXISTS security_events (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS idx_security_restrictions ON security_events(source, until_ms) WHERE action='ban';
 CREATE INDEX IF NOT EXISTS idx_security_counts_source ON security_counts(subject, bucket);
+
+-- Resource controls
+CREATE TABLE IF NOT EXISTS quota_usage (
+  id INTEGER PRIMARY KEY CHECK(id=1),
+  observed INTEGER NOT NULL,
+  requests INTEGER NOT NULL,
+  reads INTEGER NOT NULL,
+  writes INTEGER NOT NULL,
+  site_requests INTEGER NOT NULL,
+  site_reads INTEGER NOT NULL,
+  site_writes INTEGER NOT NULL,
+  storage INTEGER NOT NULL,
+  site_storage INTEGER NOT NULL
+);
+
+-- One bounded record per anonymous source/minute, including distinct detail IDs.
+CREATE TABLE IF NOT EXISTS browse_windows (
+  bucket INTEGER NOT NULL,
+  source TEXT NOT NULL,
+  hits INTEGER NOT NULL,
+  details TEXT NOT NULL,
+  total INTEGER NOT NULL,
+  PRIMARY KEY(bucket,source)
+) WITHOUT ROWID;

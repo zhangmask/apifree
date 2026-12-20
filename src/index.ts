@@ -1,3 +1,4 @@
+import { quota, cacheLifetime } from './quota';
 import { checkBehavior, observeBehavior, skipBehavior } from './behavior';
 import { cleanupSecurity, readSecurityEvents } from './security-events';
 import { verifiedCrawler, verifySearch } from './search-crawlers';
@@ -67,8 +68,9 @@ export default {
     const path = new URL(request.url).pathname;
     const crossSite = crossOriginWrite(request);
     let source: string | undefined;
-    if (request.method !== 'OPTIONS' && !crossSite && (!skipBehavior(path) || path === '/login')) {
-      cleanupSecurity(env,ctx);
+    const skip = skipBehavior(path);
+    if (path.startsWith('/api/auth/') || !skip) cleanupSecurity(env,ctx);
+    if (request.method !== 'OPTIONS' && !crossSite && (!skip || path === '/login')) {
       const ua = request.headers.get('User-Agent') || '';
       const gpt = /\bGPTBot\b/i.test(ua);
       const verified = !gpt && await verifySearch(request);
@@ -93,9 +95,14 @@ export default {
         }
       }
     }
+    // Core authorization, assets and discovery endpoints do not depend on quota reporting.
+    const metered = !crossSite && request.method !== 'OPTIONS' &&
+      (['/api/metrics','/api/track'].includes(path) ||
+       (!skip && !/^\/(?:admin|api\/(?:admin|keys))(?:\/|$)/.test(path)));
+    const level = metered ? (await quota(env.DB)).level : 0;
     const response = crossSite
       ? json({ error: '禁止跨站写入' }, 403)
-      : await handleRequest(request, env, ctx);
+      : await handleRequest(request, env, ctx, level);
     if (source && [401,403,404].includes(response.status)) {
       ctx.waitUntil(observeBehavior(request,env,path,response.status,source)
         .catch(() => console.warn('Behavior event unavailable')));
@@ -109,14 +116,19 @@ export default {
       headers.delete('Access-Control-Allow-Origin');
       const privateResponse = new Response(response.body, { status: response.status, statusText: response.statusText, headers });
       if (sensitive) return privateResponse;
-      return finalizeBotVisit(request, env, ctx, privateResponse);
+      return finalizeBotVisit(request, env, ctx, privateResponse, level);
     }
     // Bot / AI 后处理：不拦内容、不改页面，只记录访问 + 在结构化数据（JSON 的 bot_notice、feed 注释）与响应头里带上抓取规则。
-    return await finalizeBotVisit(request, env, ctx, response);
+    return await finalizeBotVisit(request, env, ctx, response, level);
   }
 };
 
-async function handleRequest(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, level: number): Promise<Response> {
+    function page(html: string, status = 200) {
+      if (level >= 85) html = html.replace('<head>', '<head><meta name="metrics-mode" content="' +
+        (level === 95 ? 'feedback' : 'clicks') + '">');
+      return htmlPage(html, status);
+    }
     const url = new URL(request.url);
     const path = url.pathname;
     const method = request.method;
@@ -244,12 +256,13 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
 
       // 点击统计：还没开放的入口（Token 交换 / 开发者接入）记一笔「谁在哪儿点了」
       if (path === '/api/track' && method === 'POST') {
+        if (level >= 95) return json({ success:true, counted:false, total:null },200,request);
         return await handleTrack(request, env);
       }
 
       // 访问统计（第一方、匿名）：页面浏览 PV 与点击
       if (path === '/api/metrics' && method === 'POST') {
-        return await handleMetrics(request, env, url);
+        return await handleMetrics(request, env, url, level);
       }
 
       // Bot / AI 抓取声明：GET 查政策与已声明名单，POST 提交声明
@@ -346,10 +359,11 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       if (path === '/api/admin/add' && method === 'POST') {
         return await handleAdminAdd(request, env, ctx);
       }
-      if (path === '/api/admin/security' && method === 'GET') {
+      if ((path === '/api/admin/security' || path === '/api/admin/quota') && method === 'GET') {
         const user = await getUserFromRequest(request, env);
         if (!user) return json({ error: '未登录' }, 401);
         if (!user.is_admin) return json({ error: '无权限' }, 403);
+        if (path === '/api/admin/quota') return json({success:true, ...await quota(env.DB,true)});
         return json(await readSecurityEvents(env,url));
       }
       // 审核日志
@@ -441,23 +455,29 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
  * 健康检查 + 数据库统计
  * GET /api/health
  */
+const healthStats = new WeakMap<D1Database, {until:number; total:number; approved:number}>();
 async function handleHealth(request: Request, env: Env): Promise<Response> {
   const origin = new URL(request.url).origin;
   try {
-    const activities = await env.DB.prepare(
-      `SELECT COUNT(*) as count FROM activities`
-    ).first();
-    const approved = await env.DB.prepare(
-      `SELECT COUNT(*) as count FROM activities WHERE status = 'approved'`
-    ).first();
+    let stats = healthStats.get(env.DB);
+    if (!stats || stats.until <= Date.now()) {
+      const row = await env.DB.prepare("SELECT COUNT(*) AS total, COUNT(*) FILTER(WHERE status='approved') AS approved FROM activities")
+        .first<{total:number;approved:number}>();
+      if (!row) throw new Error('Activity totals unavailable');
+      stats = {...row, until:Date.now()+60_000};
+      healthStats.set(env.DB,stats);
+    } else {
+      // Exercise the binding without scanning the catalog on every health check.
+      await env.DB.prepare('SELECT 1').first();
+    }
 
     return new Response(
       JSON.stringify({
         success: true,
         status: 'ok',
         stats: {
-          total_activities: activities?.count || 0,
-          approved: approved?.count || 0
+          total_activities: stats.total,
+          approved: stats.approved
         },
         timestamp: new Date().toISOString()
       }),
@@ -1685,13 +1705,16 @@ function metricsClip(value: unknown, max: number): string | null {
   return typeof value === 'string' ? value.slice(0, max) : null;
 }
 
-async function handleMetrics(request: Request, env: Env, url: URL): Promise<Response> {
+async function handleMetrics(request: Request, env: Env, url: URL, level: number): Promise<Response> {
   let payload: any = null;
   try { payload = await request.json(); } catch { payload = null; }
   if (!payload || typeof payload !== 'object') return json({ error: '参数错误' }, 400, request);
   const event = payload.event === 'click' ? 'click' : payload.event === 'pv' ? 'pv' : '';
   if (!event) return json({ error: '参数错误' }, 400, request);
 
+  if ((level >= 85 && event === 'pv') || (level >= 95 && !['success','invalid'].includes(payload.target))) {
+    return json({ success:true, counted:false },200,request);
+  }
   const pagePath = metricPath(payload.path, payload.empty === true);
   // 只收站内路径、后台页面不统计
   if (!pagePath || !pagePath.startsWith('/') || pagePath.startsWith('//') || pagePath.startsWith('/admin')) {
@@ -1848,7 +1871,7 @@ async function handleAdminAnalytics(request: Request, env: Env, url: URL) {
       },
     };
     if (adminSnapshots.size >= 4) adminSnapshots.clear();
-    adminSnapshots.set(cacheKey, { until: Date.now() + 60_000, report });
+    adminSnapshots.set(cacheKey, { until: Date.now() + cacheLifetime(env.DB), report });
     return json(report);
   } catch (error) {
     console.error('analytics query failed', error);
@@ -1939,7 +1962,7 @@ function botNoticeJson(base: string) {
  * 内容照常返回、不拦；翻到第 2 页及以后等需要登录的地方按站点正常门禁返回 302/401，并记为「未登录遇登录墙」。
  * 通过限流检查的访问记到 bot_visits（含 blocked、user_id）。
  */
-async function finalizeBotVisit(request: Request, env: Env, ctx: ExecutionContext, response: Response): Promise<Response> {
+async function finalizeBotVisit(request: Request, env: Env, ctx: ExecutionContext, response: Response, level: number): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'HEAD') return response;
   const url = new URL(request.url);
   const path = url.pathname;
@@ -1948,17 +1971,15 @@ async function finalizeBotVisit(request: Request, env: Env, ctx: ExecutionContex
   const ident = botIdentity(ua);
   if (!ident) return response;
 
-  const user = await getUserFromRequest(request, env).catch(() => null);
+  const user = level < 85 ? await getUserFromRequest(request, env).catch(() => null) : null;
   const status = response.status;
   const loc = response.headers.get('Location') || '';
   const loginWall = !user && (status === 401 || (status >= 300 && status < 400 && loc.includes('/login')));
   const blocked = loginWall && !BOT_EXEMPT_PATHS.has(path);
 
-  try {
-    const task = recordBotVisit(request, url, env, ua, ident, user?.id ?? null, blocked).catch(err => console.error('bot visit log failed', err));
-    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(task);
-  } catch (err) {
-    console.error('bot visit schedule failed', err);
+  if (level < 85) {
+    ctx.waitUntil(recordBotVisit(request, url, env, ua, ident, user?.id ?? null, blocked)
+      .catch(() => console.warn('Bot visit logging failed')));
   }
 
   const base = url.origin;
@@ -2228,7 +2249,7 @@ async function handleAdminBots(request: Request, env: Env, url: URL) {
   }
 }
 
-function page(html: string, status = 200) {
+function htmlPage(html: string, status = 200) {
   return new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 

@@ -73,6 +73,11 @@ for (const path of ['/','/browse?kind=api&q=GPU','/sitemap.xml','/feed.xml','/ll
   assert((await r.text()).includes('/content/10'),path);
 }
 assert.equal(catalogReads,1);
+sql.prepare('INSERT INTO quota_usage VALUES(1,?,95000,0,0,1,1,1,1,1)').run(Date.now());
+assert.equal((await (await request('/api/admin/quota',{headers:auth})).json()).level,95);
+assert.equal((await event({event:'click',target:'success',path:'/content/10'})).counted,true);
+assert.equal((await event({event:'click',target:'nav',path:'/content/10'})).counted,false);
+assert.equal((await event({path:'/'})).counted,false);
 const page = await (await request('/admin',{headers:auth})).text();
 assert(page.includes('转化路径'));
 for (const doc of [page,await (await request('/')).text()]) {

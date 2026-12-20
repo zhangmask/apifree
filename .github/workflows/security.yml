@@ -26,4 +26,4 @@ jobs:
       - run: npm ci
       - run: npm audit --audit-level=high
       - run: npm test
-      - run: python3 -m unittest discover -s tools -p "test_import_items.py"
+      - run: python3 -m unittest discover -s tools -p "test_*.py"

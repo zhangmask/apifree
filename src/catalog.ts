@@ -1,3 +1,4 @@
+import { cacheLifetime } from './quota';
 export const CATALOG = {
   api: { label: ['API 福利', 'API benefits'], sub: { long: ['长期福利', 'Ongoing'], short: ['限时福利', 'Limited-time'] } },
   events: { label: ['赛事', 'Competitions'], sub: { hackathon: ['黑客松', 'Hackathons'], contest: ['创赛', 'Startup contests'], algorithm: ['算法赛事', 'Algorithms'], aigc: ['AIGC 赛事', 'Generative AI'], other: ['其他赛事', 'Other competitions'] } },
@@ -247,8 +248,38 @@ export function isBenefitEntry(entry: Pick<Entry, 'row' | 'tags'>) {
 }
 
 // Cache rows only. Dates and access rules must still be evaluated for each request.
+type Related = Pick<CatalogRow,'id'|'title'|'sub_cat'|'platform'|'updated_at'>;
 const catalogCache = new Map<string, { until: number; rows: CatalogRow[] }>();
-export function invalidateCatalog() { catalogCache.clear(); }
+const relatedCache = new Map<Kind, { until:number; rows:Related[] }>();
+let revision = 0;
+export function invalidateCatalog() {
+  revision++;
+  catalogCache.clear();
+  relatedCache.clear();
+}
+
+// Keep only public candidate fields. Detail visibility and login state are always read fresh.
+export async function relatedContent(db:D1Database, row:ContentRow) {
+  const now = Date.now();
+  const kind = row.main_cat;
+  const warm = [catalogCache.get(kind),catalogCache.get('*')].find(item => item && item.until > now);
+  const prior = relatedCache.get(kind);
+  let candidates:Related[];
+  if (warm) {
+    candidates = warm.rows.filter(x => x.main_cat === kind && x.status === 'approved');
+  } else if (prior && prior.until > now) {
+    candidates = prior.rows;
+  } else {
+    const version = revision;
+    const {results} = await db.prepare(`SELECT id,title,sub_cat,platform,updated_at FROM activities
+      WHERE status='approved' AND main_cat=?`).bind(kind).all<Related>();
+    candidates = results;
+    if (version === revision && kinds.includes(kind)) relatedCache.set(kind,{until:now+cacheLifetime(db),rows:results});
+  }
+  const score = (x:Related) => (row.sub_cat && x.sub_cat === row.sub_cat ? 2 : 0) + Number(x.platform === row.platform);
+  return candidates.filter(x => x.id !== row.id).sort((a,b)=>score(b)-score(a) ||
+    (a.updated_at === b.updated_at ? b.id-a.id : a.updated_at < b.updated_at ? 1 : -1)).slice(0,3);
+}
 
 export async function loadEntries(db: D1Database, kind?: Kind, now = Date.now()): Promise<Entry[]> {
   // api 要跨类捞 events / products，所以它和「全部」一样读全表再在 selectEntries 里筛。
@@ -257,6 +288,7 @@ export async function loadEntries(db: D1Database, kind?: Kind, now = Date.now())
   const all = catalogCache.get('*');
   if (cached && cached.until > now) return cached.rows.map(row => catalogEntry(row, now));
   if (all && all.until > now && single) return all.rows.filter(row => row.main_cat === single).map(row => catalogEntry(row, now));
+  const version = revision;
   const query = db.prepare(`SELECT id, title, platform, main_cat, sub_cat, source, source_url,
       description, ai_summary, cover_image, tags, benefit_type, benefit_amount, is_time_limited, is_llm_api,
       start_date, end_date, deadline, valid_until, quota_amount, need_card, tier_code, source_tier, channel_type,
@@ -264,7 +296,7 @@ export async function loadEntries(db: D1Database, kind?: Kind, now = Date.now())
     FROM activities WHERE status IN ('approved', 'expired')
       AND main_cat ${single ? '= ?' : "IN ('api', 'events', 'products', 'news')"}`);
   const { results } = await (single ? query.bind(single) : query).all<CatalogRow>();
-  catalogCache.set(single || '*', { until: now + 60_000, rows: results });
+  if (version === revision) catalogCache.set(single || '*', { until: now + cacheLifetime(db), rows: results });
   return results.map(row => catalogEntry(row, now));
 }
 

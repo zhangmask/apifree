@@ -46,6 +46,15 @@ python -m unittest discover -s tools -p "test_import_items.py"
 - 在管理后台「安全事件」按时间和风险筛选。安全事件按分钟、匿名来源、原因和动作合并，保留最近 7 天，按小时清理。来源使用带密钥的摘要，同一出口和相同浏览器标识可能合并，不能据此计算独立用户。触发记录不包含原始 IP、完整路径、查询参数、凭据或请求体。
 - 上线前确保 D1 已创建 `schema.sql` 中的 `security_counts`、`security_events` 和索引。匿名动态请求会增加 D1 读写量。行为计数不可用时继续执行原有登录和权限检查。
 
+## 资源额度与降级
+
+在管理后台「资源额度」查看账号和本站的请求、D1 读写、存储和采集时间。按 [Workers / Pages 免费版](https://developers.cloudflare.com/pages/functions/pricing/) 和 [D1 免费版](https://developers.cloudflare.com/d1/platform/pricing/) 上限估算，不查询订阅或账单。请求、读写按 UTC 自然日统计，存储不清零。
+
+- 任一指标达到 70% 时提示。85% 起暂停自动浏览量和 Bot 访问明细，目录、相关推荐缓存从 1 分钟延长至 5 分钟。95% 起暂停自动点击统计，缓存延长至 10 分钟。仍受理用户主动反馈。缓存仅复用内容数据，不缓存登录结果和个性化响应。
+- 采集端离线超过 15 分钟时标记过期，当天已触发的保护继续有效。跨 UTC 日不沿用昨日用量。新读数低于阈值后自动恢复。统计延迟和突发流量仍可能耗尽额度。
+- 详情 ID 按来源和分钟合并为一行，最多记录 25 个。不同请求仍在 D1 原子计数。短时间重复触发同一验证或登录提示在同一 Worker 实例只记一次，超过硬上限后本地直接限速。安全事件的记录数不能用作被拒请求总量。
+- 部署前创建 `schema.sql` 中的 `quota_usage` 和 `browse_windows`。在受信任的电脑上每 5 分钟运行 `python tools/quota.py <本地配置文件>`，需要 requests 和环境变量 `CLOUDFLARE_API_TOKEN`，权限为读取账号分析和读写目标 D1。JSON 配置包含 `account`（账号 ID）、`database`（D1 ID）、`scripts`（本站的 Pages 正式、预览及定时 Worker 脚本名数组）。配置和令牌不放入仓库或 Pages。程序仅覆盖一行数字汇总，采集失败时保留旧值。
+
 ## 投稿工具
 
 ## rhino-publish
