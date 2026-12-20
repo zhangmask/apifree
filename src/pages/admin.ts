@@ -869,7 +869,8 @@ export function getAdminPage(): string {
       if (!r.success) throw new Error();
       const stats = r.security;
       const summary = '<div class="log-item"><strong>近 24 小时安全记录</strong><div class="log-meta">' +
-        [['登录失败','login_failed'],['触发限流','throttled'],['后台拒绝','admin_denied'],
+        [['登录失败','login_failed'],['账号限流','throttled'],['注册滑块验证','captcha_issued'],
+         ['GPTBot 要求登录','gpt_gate'],['爬虫限速','crawler_limit'],['爬虫临时封禁','crawler_ban'],['后台拒绝','admin_denied'],
          ['跨站拦截','origin_blocked'],['Key 访问拒绝','key_denied'],['服务异常','server_error']]
         .map(([name,key]) => name + ' ' + Number(stats[key] || 0)).join(' · ') + '</div></div>';
       if (!r.data.length) {
@@ -1031,7 +1032,7 @@ export function getAdminPage(): string {
       };
       let html = '<div style="background:var(--surface);border:1px solid var(--rule-soft);padding:12px 14px;margin-bottom:10px">' +
         '<div style="font-size:13px;font-weight:600">Bot / AI 访问记录</div>' +
-        '<div style="font-size:12px;color:var(--ink-3);margin-top:4px">政策：禁止商业使用；登录了就行 —— 抓取前请先登录洞犀账号（身份声明走 POST /api/bot/declare，自愿，不在页面填表）。未登录的 bot / 爬虫 / AI（含搜索引擎与链接预览）不被拦截，公开内容照常返回 200；须知只进结构化数据不改页面：JSON 顶层第一个字段 bot_notice、feed.xml 顶部注释、响应头 X-Crawl-Policy 等，HTML 页面原样返回；翻到第 2 页及以后等需登录处才强制登录，并标为「未登录遇登录墙」。登录后的访问记到账号 id 上。每次访问都会记录。</div></div>';
+        '<div style="font-size:12px;color:var(--ink-3);margin-top:4px">访问记录按日、来源和路径去重。高频匿名 GPTBot 需要登录，未验证的高频抓取会被限速或临时封禁。触发次数见「操作日志」。</div></div>';
       html += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">' +
         stat('Bot 访问（记录）', d.summary.visits, '累计 ' + d.summary.totalVisitsAllTime) +
         stat('未登录遇登录墙', d.summary.blockedVisits, '翻页/需登录处被拒') +

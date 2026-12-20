@@ -4,6 +4,9 @@ import { readFileSync } from 'node:fs';
 import { Script } from 'node:vm';
 import { Miniflare } from 'miniflare';
 import worker from '../dist/_worker.js';
+import { fingerprint } from '../src/auth.ts';
+import { makePuzzle } from '../src/registration-puzzle.ts';
+import { decode } from 'fast-png';
 
 const mf = new Miniflare({ workers: [{ config: {
   name: 'security-tests', compatibilityDate: '2025-12-01',
@@ -16,6 +19,10 @@ try {
   const DB = await mf.getD1Database('DB');
   const schema = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8');
   await DB.batch(schema.replace(/--.*$/gm, '').split(';').filter(s => s.trim()).map(s => DB.prepare(s)));
+  for (const file of ['add_bot_declarations_20261219','add_bot_login_gate_20261219']) {
+    const sql = readFileSync(new URL('../migrations/' + file + '.sql', import.meta.url),'utf8');
+    await DB.batch(sql.replace(/--.*$/gm, '').split(';').filter(s => s.trim()).map(s => DB.prepare(s)));
+  }
   const env = { DB, JWT_SECRET: crypto.randomUUID(), KEY_POOL_SECRET: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64') };
   const origin = 'https://example.org';
   let now = realNow();
@@ -24,7 +31,7 @@ try {
     const tasks = [];
     const req = new Request(origin + path, {
       method: body ? 'POST' : 'GET', body: JSON.stringify(body),
-      headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json', 'CF-Connecting-IP': '192.0.2.1', ...headers }
+      headers: { Cookie: cookie, Origin: origin, 'User-Agent': 'Mozilla/5.0', 'Content-Type': 'application/json', 'CF-Connecting-IP': '192.0.2.1', ...headers }
     });
     const response = await worker.fetch(req, settings, {waitUntil(task) { tasks.push(task); }});
     await Promise.all(tasks);
@@ -65,6 +72,7 @@ try {
   assert.equal((await call('/api/admin/demote', owner, {user_id:2})).status, 200);
   assert.equal((await call(logs, admin)).status, 401);
   const user = await auth('member');
+  now += 300000;
   const other = await auth('other','register');
   const record = {provider:'openai', model:'demo', base_url:'https://provider.example.org', api_key:crypto.randomUUID(), max_claimers:1};
   globalThis.fetch = async (url, opts) => {
@@ -102,7 +110,29 @@ try {
   assert.equal(hits.filter(r => r.status === 401).length,10);
   assert(+hits.find(r => r.status === 429).headers.get('retry-after') > 0);
   for (let i=0; i<21; i++) assert.equal((await attempt(i,'192.0.2.30')).status,i<20?401:429);
-  for (let i=0; i<6; i++) assert.equal((await call('/api/auth/register','',{email:'other@example.org',password,username:'other'})).status,i<5?409:429);
+  const registration = {email:'other@example.org',password,username:'other'};
+  const register = (captcha, data = registration) => call('/api/auth/register','',{...data,captcha});
+  for (let i=0; i<2; i++) assert.equal((await register()).status,409);
+  const gate = await register();
+  assert.equal(gate.status,403);
+  const issued = (await gate.json()).captcha;
+  assert.match(issued.image,/^data:image\/png;base64,/);
+  assert(!('position' in issued));
+  const refreshed = await register(undefined, { email:registration.email, refresh_captcha:true });
+  assert.notEqual((await refreshed.json()).captcha.id,issued.id);
+  // Sign a test fixture using only the ephemeral local test secret.
+  const fixture = async (email, time = now) => {
+    const id = time + '.' + crypto.randomUUID();
+    const position = 7;
+    const proof = await fingerprint(env, JSON.stringify(['register',id,'192.0.2.1',email,position]));
+    return {id, position, proof};
+  };
+  const guest = {username:'guest',email:'guest@example.org',password};
+  const valid = await fixture(guest.email);
+  const concurrent = await Promise.all([register(valid, guest), register(valid, guest)]);
+  assert.deepEqual(concurrent.map(r => r.status).sort(), [200,403]);
+  assert.equal((await register(await fixture(registration.email))).status,409);
+  assert.equal((await register()).status,429);
   const stats = (await (await call(logs,owner)).json()).security;
   assert.equal(stats.throttled,3);
   assert.equal(stats.login_failed,30);
@@ -111,6 +141,51 @@ try {
   assert(!/192\.0\.2\.|example\.org/.test(counters) && !counters.includes(password));
   now += 300000;
   assert.equal((await attempt('missing','192.0.2.30')).status,401);
+  await register();
+  await register();
+  const wrong = await register(await fixture(guest.email));
+  assert.equal((await wrong.json()).error, 'captcha_invalid');
+  const expired = await register(await fixture(registration.email,now - 300001));
+  assert.equal((await expired.json()).error, 'captcha_invalid');
+
+  for (let i = 0; i < 30; i++) {
+    const { position, puzzle } = makePuzzle();
+    const png = decode(Buffer.from(puzzle.image.split(',')[1], 'base64'));
+    assert.equal(png.width, (puzzle.visible + puzzle.steps) * 72);
+    assert.equal(png.height,132);
+    assert(position > 0 && position <= puzzle.steps && puzzle.rings > 0 && puzzle.stars > 0);
+  }
+  const bot = (agent, path = '/BingSiteAuth.xml',cookie = '', ip = '192.0.2.80') =>
+    call(path,cookie,undefined,{'User-Agent':agent,'CF-Connecting-IP':ip});
+  for (let i = 0; i < 30; i++) assert.equal((await bot('SampleCrawler')).status,200);
+  assert.equal((await bot('OtherBot')).status,429);
+  assert.equal((await bot('SampleCrawler','/BingSiteAuth.xml','','192.0.2.81')).status,200);
+  assert.equal((await bot('Mozilla/5.0')).status,200);
+  for (let i = 31; i < 91; i++) assert.equal((await bot('SampleCrawler')).status,429);
+  now += 60000;
+  const ban = await bot('SampleCrawler');
+  assert.equal(ban.status,429);
+  assert(+ban.headers.get('retry-after') > 60);
+  assert.equal((await bot('SampleCrawler','/robots.txt')).status,200);
+  const gpt = 'Mozilla/5.0 (compatible; GPTBot/1.4)';
+  for (let i=0; i<60; i++) assert.equal((await bot(gpt,'/BingSiteAuth.xml','','192.0.2.'+(i+1))).status,200);
+  const locked = await bot(gpt,'/api/catalog');
+  assert.equal(locked.status,401);
+  assert.equal((await locked.json()).error,'need_login');
+  assert.equal(locked.headers.get('Location'),null);
+  assert.equal((await bot(gpt,'/login')).status,429);
+  assert.equal((await bot(gpt,'/robots.txt')).status,200);
+  assert.equal((await bot(gpt,'/BingSiteAuth.xml',user)).status,200);
+  assert.equal((await bot(gpt,'/BingSiteAuth.xml','rl_session=bad')).status,401);
+  assert.equal((await bot('OAI-SearchBot','/BingSiteAuth.xml','','192.0.2.82')).status,200);
+  const triggered = (await (await call(logs,owner)).json()).security;
+  assert.equal(triggered.crawler_limit,1);
+  assert.equal(triggered.crawler_ban,1);
+  assert.equal(triggered.gpt_gate,1);
+  assert(triggered.captcha_issued >= 4);
+  now += 16*60000;
+  assert.equal((await bot('SampleCrawler')).status,200);
+  assert.equal((await bot(gpt)).status,200);
   now += 8*3600000;
   assert.equal((await call(logs,owner)).status,401);
   assert.equal((await call(me,user)).status,200);
@@ -120,14 +195,15 @@ try {
   const fresh = await auth('first','login',2);
   assert.equal((await call('/admin')).status,302);
   assert.equal((await call('/admin',await auth('member'))).status,403);
-  for (const path of ['/login','/admin','/account','/submit','/exchange']) {
+  for (const path of ['/login','/login?mode=register','/admin','/account','/submit','/exchange']) {
     const page = await call(path, path === '/login' ? '' : fresh);
     assert.equal(page.status,200,path);
     const html = await page.text();
+    if (path === '/login?mode=register') assert(html.includes('id="puzzleSlider"'));
     assert(!/Bearer |(?:get|set)Item\(['"]apifree_token/.test(html),path);
     for (const script of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Script(script[1]);
   }
-  console.log('PASS: local D1 sessions, logout, role changes, key encryption and access, limits, monitoring, page scripts');
+  console.log('PASS: local D1 slider verification, crawler limits, GPTBot sessions, logout, role changes, key encryption and access, limits, monitoring, page scripts');
 } finally {
   Date.now = realNow;
   globalThis.fetch = originalFetch;

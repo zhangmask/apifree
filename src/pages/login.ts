@@ -266,13 +266,68 @@ const authFormScript = String.raw`
         who.hidden = false;
       }).catch(() => {});
     }
+    const panel = document.getElementById('puzzle');
+    const slider = document.getElementById('puzzleSlider');
+    const refresh = document.getElementById('puzzleRefresh');
+    const strip = document.getElementById('puzzleStrip');
+    const name = document.getElementById('regName');
+    const email = document.getElementById('regEmail');
+    let puzzle;
+    function resetPuzzle() {
+      puzzle = null;
+      if (panel) panel.hidden = true;
+    }
+    function showPuzzle(data) {
+      puzzle = data;
+      slider.max = String(data.steps);
+      slider.value = '0';
+      strip.style.width = ((data.visible + data.steps) * 100 / data.visible) + '%';
+      strip.style.transform = 'translateX(0)';
+      strip.src = data.image;
+      const goal = document.getElementById('puzzleGoal');
+      goal.textContent = t('拖动至框内恰好有 ' + data.stars + ' 颗星和 ' + data.rings + ' 个圆环',
+        'Slide to show exactly ' + data.stars + (data.stars === 1 ? ' star and ' : ' stars and ') +
+        data.rings + (data.rings === 1 ? ' ring' : ' rings'));
+      panel.hidden = false;
+      slider.focus();
+    }
+    if (panel) {
+      email.addEventListener('input', resetPuzzle);
+      slider.addEventListener('input', () => {
+        strip.style.transform = 'translateX(-' + (Number(slider.value) * 100 / (puzzle.steps + puzzle.visible)) + '%)';
+      });
+      refresh.addEventListener('click', async () => {
+        if (btn.hasAttribute('aria-busy')) return;
+        const address = email.value.trim();
+        busy(true);
+        err.textContent = '';
+        try {
+          const r = await fetch('/api/auth/register', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({ email:address, refresh_captcha:true })
+          }).then(res => res.json());
+          if (address !== email.value.trim()) return;
+          if (r.captcha) showPuzzle(r.captcha);
+          else err.textContent = r.error || t('请稍后重试', 'Try again later.');
+        } catch { err.textContent = t('换图失败，请重试', 'Unable to refresh. Try again.'); }
+        finally { busy(false); }
+      });
+    }
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (btn && btn.getAttribute('aria-busy') === 'true') return;
       err.textContent = '';
       const body = mode === 'register'
-        ? { username: document.getElementById('regName').value.trim(), email: document.getElementById('regEmail').value.trim(), password: document.getElementById('regPw').value }
+        ? { username: name.value.trim(), email: email.value.trim(), password: document.getElementById('regPw').value }
         : { email: document.getElementById('loginEmail').value.trim(), password: document.getElementById('loginPw').value };
+      if (puzzle) {
+        if (!Number(slider.value)) {
+          err.textContent = t('请先拖动滑块', 'Move the slider first.');
+          slider.focus();
+          return;
+        }
+        body.captcha = { id:puzzle.id, proof:puzzle.proof, position:Number(slider.value) };
+      }
       busy(true);
       try {
         const r = await fetch(location.origin + '/api/auth/' + mode, {
@@ -280,7 +335,13 @@ const authFormScript = String.raw`
         }).then(r => r.json());
         if (r.success) {
           location.href = next;
-        } else { err.textContent = r.error || t('操作失败', 'Failed'); }
+        } else if (r.captcha && mode === 'register' && email.value.trim() === body.email) {
+          showPuzzle(r.captcha);
+          if (r.error === 'captcha_invalid') err.textContent = t('验证未通过或已过期，请试试新图。', 'That did not match or expired. Try the new image.');
+        } else {
+          resetPuzzle();
+          err.textContent = r.error || t('操作失败', 'Failed');
+        }
       } catch (e) { err.textContent = t('网络错误', 'Network error'); }
       finally { busy(false); }
     });
@@ -306,6 +367,15 @@ export function getLoginPage(url: URL) {
     <style>
       /* 这一页本身就在做登录：顶栏的搜索框和「登录」按钮是多余的 */
       body:has(.auth) [data-widget="search"], body:has(.auth) #authBtn { display:none; }
+      .auth-panel, .auth-card, #puzzle { min-width:0; }
+      #puzzle { margin-top:14px; font-size:13px; }
+      .puzzle-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+      #puzzleRefresh { border:0; background:none; color:#93cdff; padding:5px 0 5px 4px; cursor:pointer; white-space:nowrap; }
+      .puzzle-frame { overflow:hidden; border-radius:10px; border:1px solid var(--glass-line); background:#0c1931; }
+      #puzzleStrip { display:block; max-width:none; height:auto; transition:transform 100ms ease-out; }
+      #puzzleSlider { display:block; width:100%; margin:0; height:40px; accent-color:#ffae56; cursor:ew-resize; }
+      #puzzleHelp { font-size:12px; color:var(--ink-2); }
+      @media (prefers-reduced-motion: reduce) { #puzzleStrip { transition:none; } }
     </style>
     <div class="auth-art" aria-hidden="true"><canvas id="authArt"></canvas>
       ${debug ? `<div class="auth-art-cap"><span>ASCII ${t('遮罩', 'mask')} 90 · ${t('暗部', 'dark')} 100 · ${t('大小', 'size')} 37 · ${t('间距', 'gap')} 0</span>
@@ -317,6 +387,13 @@ export function getLoginPage(url: URL) {
       <div class="auth-who" id="authWho" hidden></div>
       <form id="authForm" data-mode="${register ? 'register' : 'login'}" data-next="${esc(next)}">
         ${fields}
+        ${register ? `<div id="puzzle" hidden>
+          <div class="puzzle-head"><label id="puzzleGoal" for="puzzleSlider" aria-live="polite"></label>
+            <button type="button" id="puzzleRefresh">${t('换图','Refresh')}</button></div>
+          <div class="puzzle-frame"><img id="puzzleStrip" alt="" draggable="false"></div>
+          <input id="puzzleSlider" type="range" min="0" step="1" value="0" aria-describedby="puzzleHelp">
+          <span id="puzzleHelp">${t('拖动或用方向键调整，完成后点注册。', 'Drag or use arrow keys, then select Register.')}</span>
+        </div>` : ''}
         <div class="modal-err" role="status" id="authErr"></div>
         <button class="modal-btn" type="submit">${register ? t('注册', 'Register') : t('登录', 'Sign in')}</button>
       </form>

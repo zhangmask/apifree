@@ -38,7 +38,7 @@ const db = {
 const env = {DB:db, JWT_SECRET:crypto.randomUUID()};
 const cookie = await createSession({id:1,admin_level:1},new Request('https://rhinoloot.pages.dev'),env);
 const auth = {Cookie:cookie.split(';')[0]};
-const request = (path,init) => worker.fetch(new Request('https://rhinoloot.pages.dev'+path,init),env,{waitUntil(){}});
+const request = (path,init) => worker.fetch(new Request('https://rhinoloot.pages.dev'+path,{...init, headers:{'User-Agent':'Mozilla/5.0', ...init?.headers}}),env,{waitUntil(){}});
 const event = async (data,headers={}) => (await request('/api/metrics',{method:'POST',headers,
   body:JSON.stringify({event:'pv',visitor:'sample-1',path:'/',...data})})).json();
 assert.equal((await event({},auth)).counted,false);
