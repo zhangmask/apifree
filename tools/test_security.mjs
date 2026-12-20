@@ -27,12 +27,13 @@ try {
   const origin = 'https://example.org';
   let now = realNow();
   Date.now = () => now;
-  async function call(path, cookie = '', body, headers = {}, settings = env) {
+  async function call(path, cookie = '', body, headers = {}, settings = env, cf = {}) {
     const tasks = [];
     const req = new Request(origin + path, {
       method: body ? 'POST' : 'GET', body: JSON.stringify(body),
       headers: { Cookie: cookie, Origin: origin, 'User-Agent': 'Mozilla/5.0', 'Content-Type': 'application/json', 'CF-Connecting-IP': '192.0.2.1', ...headers }
     });
+    Object.defineProperty(req,'cf',{value:cf});
     const response = await worker.fetch(req, settings, {waitUntil(task) { tasks.push(task); }});
     await Promise.all(tasks);
     if (path.startsWith('/api/')) assert.match(response.headers.get('cache-control'), /no-store/);
@@ -155,6 +156,11 @@ try {
     assert.equal(png.height,132);
     assert(position > 0 && position <= puzzle.steps && puzzle.rings > 0 && puzzle.stars > 0);
   }
+  const feeds = [];
+  globalThis.fetch = async url => {
+    feeds.push(String(url));
+    return Response.json({prefixes:[{ipv4Prefix:'198.51.100.0/24'},{ipv6Prefix:'2001:db8::/32'}]});
+  };
   const bot = (agent, path = '/BingSiteAuth.xml',cookie = '', ip = '192.0.2.80') =>
     call(path,cookie,undefined,{'User-Agent':agent,'CF-Connecting-IP':ip});
   for (let i = 0; i < 30; i++) assert.equal((await bot('SampleCrawler')).status,200);
@@ -186,6 +192,90 @@ try {
   now += 16*60000;
   assert.equal((await bot('SampleCrawler')).status,200);
   assert.equal((await bot(gpt)).status,200);
+  now += 60000;
+  const security = '/api/admin/security';
+  assert.equal((await call(security)).status,401);
+  assert.equal((await call(security,user)).status,403);
+  const file = '/BingSiteAuth.xml';
+  for (let i=0;i<62;i++) {
+    assert.equal((await bot('Googlebot',file,'','198.51.100.9')).status,200);
+    assert.equal((await bot('bingbot',file,'','2001:db8::1')).status,200);
+    assert.equal((await call(file,'',undefined,{'User-Agent':'SampleBot'},env,{botManagement:{verifiedBot:true}})).status,200);
+  }
+  assert.equal((await bot('Google-InspectionTool',file,'','198.51.100.4')).status,200);
+  assert(feeds.includes('https://developers.google.com/static/crawling/ipranges/common-crawlers.json'));
+  assert.equal(feeds.length,3);
+  assert.equal((await bot('Googlebot',security,'','198.51.100.9')).status,401);
+  for (let i=0;i<31;i++) assert.equal((await bot('Googlebot',file,'','192.0.2.91')).status,i===30?429:200);
+  globalThis.fetch = originalFetch;
+  const browser = {'CF-Connecting-IP':'192.0.2.90','CF-IPCountry':'GB'};
+  const visit = (path,cookie='',headers={}) => call(path,cookie,undefined,{...browser,...headers});
+  for (let i=0;i<60;i++) assert.equal((await visit(file)).status,200);
+  const burst = await visit(file,'rl_verified=bad');
+  assert.equal(burst.status,429);
+  assert.equal((await burst.json()).error,'verification_required');
+  assert.equal((await visit(file,user)).status,200);
+  assert.equal((await visit(file,'',{'User-Agent':'Mozilla/5.0 Mobile'})).status,200);
+  const redirect = await visit('/browse?lang=en','',{Accept:'text/html'});
+  assert.equal(redirect.status,302);
+  assert.match(redirect.headers.get('Location'),/^\/verify\?lang=en&next=/);
+  assert.equal((await visit('/login')).status,200);
+  const verify = captcha=>call('/api/auth/verify','',{captcha},browser);
+  assert.equal((await verify()).status,403);
+  assert.equal((await verify(await fixture(guest.email))).status,403);
+  const source = (await fingerprint(env,JSON.stringify(['security',browser['CF-Connecting-IP'],'Mozilla/5.0']))).slice(0,22);
+  const id = now + '.' + crypto.randomUUID();
+  const proof = await fingerprint(env,JSON.stringify(['browse',id,browser['CF-Connecting-IP'],source,7]));
+  const answer = {id,proof,position:7};
+  const solved = await verify(answer);
+  assert.equal(solved.status,200);
+  const pass = solved.headers.get('set-cookie').split(';')[0];
+  assert.equal((await verify(answer)).status,403);
+  assert.equal((await visit(file,pass)).status,200);
+  assert.equal((await visit(me,pass)).status,401);
+  assert.equal((await visit(file,pass+'x')).status,429);
+  now += 60000;
+  await DB.batch(Array.from({length:25},(_,i)=>DB.prepare(
+    "INSERT INTO activities(id,title,source,source_url,platform,category,description,benefit_type,collected_at,status,main_cat) VALUES (?,'Local','official','https://example.org','demo','api','demo','credit',datetime('now'),'approved','api')"
+  ).bind(i+1)));
+  assert.equal((await visit('/content/1')).status,200);
+  for (let i=1;i<=24;i++) assert.equal((await visit('/api/content/'+i)).status,200);
+  assert.equal((await visit('/api/content/25',pass)).status,401);
+  assert.equal((await visit('/api/content/25',user)).status,200);
+  assert.equal((await visit('/content/25','',{Accept:'text/html'})).status,302);
+  assert.equal((await visit('/content/1')).status,401);
+  now += 60000;
+  assert.equal((await visit('/content/1')).status,200);
+  for (let i=0;i<15;i++) assert.equal((await visit('/local-missing?test='+i)).status,404);
+  for (let i=0;i<15;i++) assert.equal((await visit('/missing-'+i+'.css')).status,404);
+  assert.equal((await visit(file)).status,200);
+  for (let i=1;i<12;i++) assert.equal((await visit('/local-missing-'+i)).status,404);
+  assert.equal((await visit(file)).status,429);
+  now += 2*60000;
+  assert.equal((await visit(file)).status,200);
+  for (let i=0;i<3;i++) assert.equal((await visit('/admin/.env?omit-this-value',pass)).status,i<2?404:429);
+  const blocked = await visit(file);
+  assert.equal(blocked.status,429);
+  assert.equal(+blocked.headers.get('retry-after'),1800);
+  assert.equal((await visit('/robots.txt')).status,200);
+  assert.equal((await visit(file,user)).status,200);
+  assert.equal((await visit(file,'',{'User-Agent':'Mozilla/5.0 Mobile'})).status,200);
+  const stale = path => call(path,'rl_session=expired',undefined,{'CF-Connecting-IP':'192.0.2.92'});
+  for(let i=0;i<5;i++) assert.equal((await stale(logs)).status,401);
+  assert.equal((await stale(file)).status,200);
+  for(const path of [security,'/api/admin/content','/api/admin/pending']) assert.equal((await stale(path)).status,401);
+  assert.equal((await stale(file)).status,429);
+  const report = await (await call(security+'?risk=3&hours=1',owner)).json();
+  assert.equal(report.summary.active,2);
+  assert(report.events.every(e=>e.risk===3 && e.source.length===10));
+  assert(report.events.some(e=>e.reason==='sensitive_probe' && e.country==='GB' && e.peak===3));
+  assert(report.events.some(e=>e.reason==='admin_sweep' && e.peak===4));
+  const raw = JSON.stringify((await DB.prepare('SELECT * FROM security_events').all()).results);
+  for(const value of ['omit-this-value','192.0.2.','Mozilla','@example.org',pass]) assert(!raw.includes(value));
+  now += 30*60000;
+  assert.equal((await visit(file)).status,200);
+  assert.equal((await (await call(security+'?risk=3',owner)).json()).summary.active,0);
+  console.log('PASS: search identity, burst verification, shared networks, detail limits, cooldowns, admin events and privacy');
   now += 8*3600000;
   assert.equal((await call(logs,owner)).status,401);
   assert.equal((await call(me,user)).status,200);
@@ -195,10 +285,23 @@ try {
   const fresh = await auth('first','login',2);
   assert.equal((await call('/admin')).status,302);
   assert.equal((await call('/admin',await auth('member'))).status,403);
-  for (const path of ['/login','/login?mode=register','/admin','/account','/submit','/exchange']) {
+  for (const path of ['/login','/verify?lang=en','/login?mode=register','/admin','/account','/submit','/exchange']) {
     const page = await call(path, path === '/login' ? '' : fresh);
     assert.equal(page.status,200,path);
     const html = await page.text();
+    if (path === '/verify?lang=en') assert(html.includes('data-mode="verify"') && !html.split('id="authForm"')[1].split('</form>')[0].includes('type="password"'));
+    if (path === '/admin') {
+      const script = Array.from(html.matchAll(/<script>([\s\S]*?)<\/script>/g),m=>m[1]).find(x=>x.includes('function loadSecurity'));
+      assert(script.includes('安全事件'));
+      const body = {};
+      const render = new Script(script.replace(/init\(\);\s*$/, 'loadSecurity(1,3);'));
+      await render.runInNewContext({URLSearchParams,window:{addEventListener(){}},document:{getElementById:()=>body},fetch:async url=>{
+        assert.equal(url,'/api/admin/security?hours=1&risk=3&offset=0');
+        return Response.json(report);
+      }});
+      assert.match(body.innerHTML,/敏感文件探测/);
+      assert.match(body.innerHTML,/临时封禁/);
+    }
     if (path === '/login?mode=register') assert(html.includes('id="puzzleSlider"'));
     assert(!/Bearer |(?:get|set)Item\(['"]apifree_token/.test(html),path);
     for (const script of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Script(script[1]);

@@ -95,7 +95,13 @@ export function getAdminPage(): string {
   .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
 
   /* Tab 导航 */
-  .tabs { display:flex; border-bottom:1px solid var(--rule); margin-bottom:20px; }
+  .security-tools { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px; font-size:13px; }
+  .security-tools select { padding:6px; color:var(--ink); background:var(--surface); border:1px solid var(--rule); }
+  .security-grid { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:16px; }
+  .security-list { overflow:auto; background:var(--surface); margin:12px 0; border:1px solid var(--rule-soft); }
+  .security-list table { min-width:820px; }
+  .security-list td { white-space:nowrap; line-height:2; }
+  .tabs { display:flex; flex-wrap:wrap; border-bottom:1px solid var(--rule); margin-bottom:20px; }
   .tab {
     font-family:'IBM Plex Sans',sans-serif; font-size:13px; letter-spacing:.06em;
     padding:12px 22px; background:none; border:none; border-bottom:2px solid transparent;
@@ -278,6 +284,7 @@ export function getAdminPage(): string {
         '<button class="tab '+(tab==='add'?'active':'')+'" onclick="switchTab(&#39;add&#39;)">发布内容</button>' +
         adminTab +
         '<button class="tab '+(tab==='analytics'?'active':'')+'" onclick="switchTab(&#39;analytics&#39;)">访问统计</button>' +
+        '<button class="tab '+(tab==='security'?'active':'')+'" onclick="switchTab(&#39;security&#39;)">安全事件</button>' +
         '<button class="tab '+(tab==='logs'?'active':'')+'" onclick="switchTab(&#39;logs&#39;)">操作日志</button>' +
       '</div>' +
       '<div id="tabBody"></div>';
@@ -286,6 +293,7 @@ export function getAdminPage(): string {
     else if (tab === 'add') renderAddForm();
     else if (tab === 'admins') loadAdmins();
     else if (tab === 'analytics') loadAnalytics();
+    else if (tab === 'security') loadSecurity();
     else loadLogs();
   }
 
@@ -860,6 +868,59 @@ export function getAdminPage(): string {
   }
 
   // ===== 操作日志 =====
+  function statCard (label, value, sub) {
+        return '<div style="flex:1 1 140px;min-width:140px;background:var(--surface);border:1px solid var(--rule-soft);padding:14px 16px">' +
+          '<div style="font-size:11px;color:var(--ink-3);letter-spacing:.04em">' + label + '</div>' +
+          '<div style="font-size:26px;font-weight:700;' + "font-family:'IBM Plex Mono',monospace" + ';margin-top:4px">' + value + '</div>' +
+          (sub ? '<div style="font-size:11px;color:var(--ink-3);margin-top:2px">' + sub + '</div>' : '') + '</div>';
+  }
+
+  async function loadSecurity(hours=24, risk=0, offset=0) {
+    const body = document.getElementById('tabBody');
+    body.innerHTML = '<div class="empty" role="status">正在读取安全事件…</div>';
+    try {
+      const query = new URLSearchParams({hours,risk,offset});
+      const r = await fetch('/api/admin/security?' + query, {headers:authH()}).then(x=>x.json());
+      if (!r.success) throw new Error(r.error || '读取失败');
+      const reasons = {
+        burst:'短时高频访问', sensitive_probe:'敏感文件探测', missing_pages:'连续访问不同的失效路径',
+        admin_sweep:'连续访问不同后台接口', detail_sweep:'批量读取不同详情', browse_check:'浏览滑块',
+        gpt_gate:'GPTBot 高频访问', crawler_limit:'自动抓取超速', crawler_ban:'持续高速抓取',
+        origin_blocked:'跨站写入', captcha_issued:'注册滑块', throttled:'认证请求超限',
+        login_failed:'登录失败', admin_denied:'后台权限不足', key_denied:'Key 权限不足', server_error:'服务异常'
+      };
+      const actions = {observe:'记录',deny:'拒绝',verify:'要求验证',login:'要求登录',throttle:'限速',ban:'临时封禁',passed:'验证通过'};
+      const levels = ['全部风险','低','中','高'];
+      const select = (label,items,current,change) => '<label>' + label +
+        ' <select onchange="' + change + '">' + items.map(([n,name]) =>
+          '<option value="' + n + '"' + (n===current?' selected':'') + '>' + name + '</option>').join('') + '</select></label>';
+      const page = (label,n) => '<button class="review-btn" onclick="loadSecurity('+hours+','+risk+','+n+')">'+label+'</button>';
+      const s = r.summary;
+      const time = n => new Date(n).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+      const rows = r.events.map(e => [
+        time(e.last_seen), '<code>' + escapeHtml(e.source) + '</code>', escapeHtml(analyticsCountry(e.country)),
+        '<strong style="color:var(' + (e.risk===3?'--accent':e.risk===2?'--ink':'--ink-3') + ')">' + levels[e.risk] + '</strong>',
+        escapeHtml(reasons[e.reason] || e.reason), escapeHtml(actions[e.action] || e.action), Number(e.hits),
+        e.peak>1 ? Number(e.peak) : '—', e.until_ms ? (e.until_ms>r.now ? time(e.until_ms) : '已到期') : '—'
+      ]);
+      body.innerHTML = '<div class="security-tools">' +
+        select('时间',[[1,'近 1 小时'],[24,'近 24 小时'],[168,'近 7 天']],hours,'loadSecurity(+this.value,'+risk+')') +
+        select('风险',levels.map((name,i)=>[i,name]),risk,'loadSecurity('+hours+',+this.value)') +
+        page('刷新',offset) + '</div><div class="security-grid">' +
+        statCard('匿名来源',s.sources,'同一网络和浏览器可能合并') + statCard('拒绝或限流记录',s.denied,'不含冷却期间的重复请求') +
+        statCard('要求验证',s.challenges,'注册和浏览') + statCard('封禁中',s.active,'当前筛选内的来源') + '</div>' +
+        '<div class="log-meta">按分钟、来源和处理方式合并同类事件。峰值为触发时的分钟计数。时间按本机时区显示。</div>' +
+        (rows.length ? '<div class="security-list">' + analyticsTable(['最近发生','匿名来源','地区','风险','触发原因','处理','记录数','峰值','限制到期'],rows) +
+          '</div>' : '<div class="empty"><h3>该范围内没有安全事件</h3></div>') +
+        '<div class="security-tools">' + (offset ? page('上一页',offset-30) : '') +
+        '第 ' + (offset/30+1) + ' 页 · 共 ' + s.groups_total + ' 组' +
+        (offset+30<s.groups_total && offset+30<=10000 ? page('下一页',offset+30) : '') + '</div>';
+    } catch(e) {
+      body.innerHTML = '<div class="empty" role="alert"><h3>无法读取安全事件</h3><p>'+escapeHtml(e.message)+'</p>' +
+        '<button class="review-btn" onclick="loadSecurity()">重试</button></div>';
+    }
+  }
+
   async function loadLogs() {
     const body = document.getElementById('tabBody');
     if (!body) return;
@@ -933,12 +994,6 @@ export function getAdminPage(): string {
       const rangeBtn = function (n, label) {
         const on = analyticsDays === n;
         return '<button class="review-btn" style="' + (on ? 'background:var(--accent);color:#fff;border-color:var(--accent)' : '') + '" onclick="loadAnalytics(' + n + ')">' + label + '</button>';
-      };
-      const statCard = function (label, value, sub) {
-        return '<div style="flex:1 1 140px;min-width:140px;background:var(--surface);border:1px solid var(--rule-soft);padding:14px 16px">' +
-          '<div style="font-size:11px;color:var(--ink-3);letter-spacing:.04em">' + label + '</div>' +
-          '<div style="font-size:26px;font-weight:700;' + "font-family:'IBM Plex Mono',monospace" + ';margin-top:4px">' + value + '</div>' +
-          (sub ? '<div style="font-size:11px;color:var(--ink-3);margin-top:2px">' + sub + '</div>' : '') + '</div>';
       };
       const panel = function (title, inner) {
         return '<div style="flex:1 1 320px;min-width:280px;background:var(--surface);border:1px solid var(--rule-soft);padding:12px 14px">' +

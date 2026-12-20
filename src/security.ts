@@ -1,3 +1,4 @@
+import { logSecurity, minute, sourceId } from './security-events';
 import { makePuzzle, steps } from './registration-puzzle';
 import { fingerprint, getUserFromRequest, type Env } from './auth';
 
@@ -12,7 +13,6 @@ async function count(env: Env, bucket: number, event: string, subject = '') {
   return row.hits;
 }
 
-const minute = 60_000;
 // Only cache active cooldowns. All isolates share the authoritative counters in D1.
 const cooldowns = new Map<string, number>();
 
@@ -55,9 +55,13 @@ export async function limitCrawler(request: Request, env: Env, path: string, gpt
     if (start === null) throw new Error('Missing cooldown');
     const until = start + 16 * minute;
     if (cooldowns.size >= 1024) cooldowns.delete(cooldowns.keys().next().value!);
+    if (row) await logSecurity(request,env,gpt ? 'gpt_gate' : 'crawler_ban',gpt ? 'login' : 'ban',2,row.hits,until)
+      .catch(() => console.warn('Crawler event unavailable'));
     cooldowns.set(subject, until);
     return crawlerDenied(gpt, until, now, path);
   }
+  if (!gpt && row.hits === 31) await logSecurity(request,env,'crawler_limit','throttle',1,row.hits,bucket+minute)
+    .catch(() => console.warn('Crawler event unavailable'));
   return !gpt && row.hits > 30 ? crawlerDenied(false, bucket + minute, now, path) : null;
 }
 
@@ -71,11 +75,11 @@ export function crossOriginWrite(request: Request) {
 
 type CaptchaInput = { id?: string; proof?: string; position?: number };
 
-function captchaProof(env: Env, id: string, ip: string, email: string, position: number) {
-  return fingerprint(env, JSON.stringify(['register', id, ip, email, position]));
+function captchaProof(env: Env, id: string, ip: string, email: string, position: number, scope: string) {
+  return fingerprint(env, JSON.stringify([scope, id, ip, email, position]));
 }
 
-async function verifyCaptcha(env: Env, input: CaptchaInput, ip: string, email: string, now: number) {
+async function verifyCaptcha(env: Env, input: CaptchaInput, ip: string, email: string, now: number, scope = 'register') {
   const { id, proof, position } = input;
   if (typeof id !== 'string' || !/^\d{13}\.[a-f0-9-]{36}$/.test(id) ||
       typeof proof !== 'string' || typeof position !== 'number' || !Number.isInteger(position) || position < 1 || position > steps) return false;
@@ -83,17 +87,45 @@ async function verifyCaptcha(env: Env, input: CaptchaInput, ip: string, email: s
   if (issued > now || now - issued >= windowMs) return false;
   // A wrong answer also consumes the nonce. Use one atomic write for concurrent submissions.
   if (await count(env, issued, 'captcha_used', await fingerprint(env, 'nonce:' + id)) !== 1) return false;
-  return proof === await captchaProof(env, id, ip, email, position);
+  return proof === await captchaProof(env, id, ip, email, position, scope);
 }
 
-async function challenge(env: Env, ip: string, email: string, now: number, invalid: boolean) {
+async function challenge(env: Env, ip: string, email: string, now: number, invalid: boolean, scope = 'register') {
   const { position, puzzle } = makePuzzle();
   const id = now + '.' + crypto.randomUUID();
-  const proof = await captchaProof(env, id, ip, email, position);
+  const proof = await captchaProof(env, id, ip, email, position, scope);
   return Response.json({
     error: invalid ? 'captcha_invalid' : 'captcha_required',
     captcha: { id, proof, ...puzzle }
   }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
+}
+
+export async function hasBrowsePass(request: Request, env: Env, source: string) {
+  const match = request.headers.get('Cookie')?.match(/(?:^|;\s*)rl_verified=(\d{13})\.([^;]+)(?:;|$)/);
+  return !!match && Number(match[1]) > Date.now() &&
+    match[2] === await fingerprint(env, 'browse:'+source+':'+match[1]);
+}
+
+export async function verifyBrowse(request: Request, env: Env) {
+  const now = Date.now();
+  const source = await sourceId(request,env);
+  if (!source) return Response.json({ error:'Verification unavailable' },{ status:503 });
+  const bucket = now - now % windowMs;
+  const ip = request.headers.get('CF-Connecting-IP')!;
+  if (await count(env,bucket,'browse_check',await fingerprint(env,'verify:'+ip)) > 12) {
+    return Response.json({ error:'请稍后重试。Try again later.' }, {
+      status:429, headers:{ 'Retry-After':String(Math.ceil((bucket + windowMs - now)/1000)) }
+    });
+  }
+  const body = await request.json<{captcha?:CaptchaInput}>();
+  if (!body?.captcha || !await verifyCaptcha(env,body.captcha,ip,source,now,'browse')) {
+    return challenge(env,ip,source,now,!!body?.captcha,'browse');
+  }
+  const expiry = now + 10 * minute;
+  const token = await fingerprint(env,'browse:'+source+':'+expiry);
+  return Response.json({ success:true }, { headers:{
+    'Set-Cookie':'rl_verified='+expiry+'.'+token+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600'
+  } });
 }
 
 export async function limitAuth(request: Request, env: Env, action: 'login' | 'register', email: string, captcha?: CaptchaInput, refresh = false) {
@@ -137,7 +169,15 @@ export function monitor(request: Request, response: Response, env: Env, ctx: Exe
     : (path.startsWith('/api/admin/') || path === '/api/seed' || path === '/admin' || path === '/admin/') && [401,403].includes(status) ? 'admin_denied'
     : path.startsWith('/api/keys/') && status === 403 ? 'key_denied'
     : status >= 500 ? 'server_error' : null;
+  if (path === '/api/auth/verify' && !event && (status === 403 || status === 200)) {
+    ctx.waitUntil(logSecurity(request,env,'browse_check',status === 200 ? 'passed' : 'observe',1)
+      .catch(() => console.warn('Security event unavailable')));
+  }
   if (!event) return;
+  const action = event === 'captcha_issued' ? 'verify' : event === 'throttled' ? 'throttle'
+    : event === 'server_error' ? 'observe' : 'deny';
+  ctx.waitUntil(logSecurity(request,env,event,action,['key_denied','origin_blocked','server_error'].includes(event) ? 2 : 1)
+    .catch(() => console.warn('Security event unavailable')));
   const bucket = Math.floor(Date.now() / windowMs) * windowMs;
   ctx.waitUntil(count(env, bucket, event).then(async hits => {
     if (hits === 1) await env.DB.prepare('DELETE FROM security_counts WHERE bucket < ?').bind(bucket - day).run();

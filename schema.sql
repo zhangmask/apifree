@@ -231,3 +231,20 @@ CREATE TABLE IF NOT EXISTS security_counts (
   hits INTEGER NOT NULL,
   PRIMARY KEY(bucket,event,subject)
 ) WITHOUT ROWID;
+
+-- Security events
+CREATE TABLE IF NOT EXISTS security_events (
+  bucket INTEGER NOT NULL,
+  source TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  action TEXT NOT NULL,
+  country TEXT NOT NULL,
+  risk INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL,
+  hits INTEGER NOT NULL,
+  peak INTEGER NOT NULL,
+  until_ms INTEGER NOT NULL,
+  PRIMARY KEY (bucket, source, reason, action)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_security_restrictions ON security_events(source, until_ms) WHERE action='ban';
+CREATE INDEX IF NOT EXISTS idx_security_counts_source ON security_counts(subject, bucket);

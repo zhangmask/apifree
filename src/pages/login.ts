@@ -228,6 +228,7 @@ const authFormScript = String.raw`
     const form = document.getElementById('authForm');
     if (!form) return;
     const mode = form.dataset.mode;
+    const verify = mode === 'verify';
     const next = form.dataset.next || '/';
     const err = document.getElementById('authErr');
     const btn = form.querySelector('.modal-btn');
@@ -292,32 +293,34 @@ const authFormScript = String.raw`
       slider.focus();
     }
     if (panel) {
-      email.addEventListener('input', resetPuzzle);
+      email?.addEventListener('input', resetPuzzle);
       slider.addEventListener('input', () => {
         strip.style.transform = 'translateX(-' + (Number(slider.value) * 100 / (puzzle.steps + puzzle.visible)) + '%)';
       });
-      refresh.addEventListener('click', async () => {
+      async function refreshPuzzle() {
         if (btn.hasAttribute('aria-busy')) return;
-        const address = email.value.trim();
+        const address = email?.value.trim() || '';
         busy(true);
         err.textContent = '';
         try {
-          const r = await fetch('/api/auth/register', {
+          const r = await fetch('/api/auth/' + mode, {
             method:'POST', headers:{'Content-Type':'application/json'},
             body:JSON.stringify({ email:address, refresh_captcha:true })
           }).then(res => res.json());
-          if (address !== email.value.trim()) return;
+          if (email && address !== email.value.trim()) return;
           if (r.captcha) showPuzzle(r.captcha);
           else err.textContent = r.error || t('请稍后重试', 'Try again later.');
         } catch { err.textContent = t('换图失败，请重试', 'Unable to refresh. Try again.'); }
         finally { busy(false); }
-      });
+      }
+      refresh.addEventListener('click', refreshPuzzle);
+      if (verify) refreshPuzzle();
     }
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (btn && btn.getAttribute('aria-busy') === 'true') return;
       err.textContent = '';
-      const body = mode === 'register'
+      const body = verify ? {} : mode === 'register'
         ? { username: name.value.trim(), email: email.value.trim(), password: document.getElementById('regPw').value }
         : { email: document.getElementById('loginEmail').value.trim(), password: document.getElementById('loginPw').value };
       if (puzzle) {
@@ -335,7 +338,7 @@ const authFormScript = String.raw`
         }).then(r => r.json());
         if (r.success) {
           location.href = next;
-        } else if (r.captcha && mode === 'register' && email.value.trim() === body.email) {
+        } else if (r.captcha && (verify || (mode === 'register' && email.value.trim() === body.email))) {
           showPuzzle(r.captcha);
           if (r.error === 'captcha_invalid') err.textContent = t('验证未通过或已过期，请试试新图。', 'That did not match or expired. Try the new image.');
         } else {
@@ -351,12 +354,13 @@ const authFormScript = String.raw`
 export function getLoginPage(url: URL) {
   const locale = getLocale(url);
   const t = (zh: string, en: string) => wording(locale, zh, en);
-  const register = url.searchParams.get('mode') === 'register';
+  const verify = url.pathname === '/verify';
+  const register = !verify && url.searchParams.get('mode') === 'register';
   const rawNext = url.searchParams.get('next') || '';
   /* next 只允许站内相对路径，防止被拿去当开放重定向跳板 */
   const next = /^\/(?!\/)/.test(rawNext) && !/[\\\x00-\x1f]/.test(rawNext) ? rawNext : siteHref('/', locale);
-  const switchHref = siteHref(register ? '/login' : '/login?mode=register', locale) + (rawNext ? '&next=' + encodeURIComponent(rawNext) : '');
-  const fields = register
+  const switchHref = verify ? siteHref('/login?next=' + encodeURIComponent(next),locale) : siteHref(register ? '/login' : '/login?mode=register', locale) + (rawNext ? '&next=' + encodeURIComponent(rawNext) : '');
+  const fields = verify ? '' : register
     ? `<div class="field"><label for="regName">${t('用户名', 'Username')}</label><input id="regName" autocomplete="username" required></div>
        <div class="field"><label for="regEmail">${t('邮箱', 'Email')}</label><input type="email" id="regEmail" autocomplete="email" required></div>
        <div class="field"><label for="regPw">${t('密码', 'Password')}</label><input type="password" id="regPw" autocomplete="new-password" minlength="8" required placeholder="${t('至少 8 位', '8 characters or more')}"></div>`
@@ -382,26 +386,26 @@ export function getLoginPage(url: URL) {
         <span>DITHER ${t('遮罩', 'mask')} 88 · ${t('采样', 'sample')} 100 · ${t('大小', 'size')} 15 · ${t('间距', 'gap')} 0</span></div>` : ''}
     </div>
     <div class="auth-panel"><div class="auth-card">
-      <h1 class="page-title">${register ? t('加入洞犀', 'Create a Rhinoloot account') : t('登录洞犀', 'Sign in to Rhinoloot')}</h1>
-      <p class="modal-sub">${register ? t('注册送 100 积分，投稿录用再 +50。', 'Get 100 credits on sign-up, plus 50 for each approved submission.') : t('第 1 页可以免费浏览。登录后翻页不受限，并能看到领取步骤与 Bot 核对指令。', 'The first page is free to browse. Sign in for unlimited pages plus claim steps and the bot checklist.')}</p>
+      <h1 class="page-title">${verify ? t('确认访问','Quick check') : register ? t('加入洞犀', 'Create a Rhinoloot account') : t('登录洞犀', 'Sign in to Rhinoloot')}</h1>
+      <p class="modal-sub">${verify ? t('短时间内打开的页面较多。完成验证后继续，或稍等一分钟再试。','Many pages opened in a short time. Complete the check or try again in a minute.') : register ? t('注册送 100 积分，投稿录用再 +50。', 'Get 100 credits on sign-up, plus 50 for each approved submission.') : t('第 1 页可以免费浏览。登录后翻页不受限，并能看到领取步骤与 Bot 核对指令。', 'The first page is free to browse. Sign in for unlimited pages plus claim steps and the bot checklist.')}</p>
       <div class="auth-who" id="authWho" hidden></div>
-      <form id="authForm" data-mode="${register ? 'register' : 'login'}" data-next="${esc(next)}">
+      <form id="authForm" data-mode="${verify ? 'verify' : register ? 'register' : 'login'}" data-next="${esc(next)}">
         ${fields}
-        ${register ? `<div id="puzzle" hidden>
+        ${register || verify ? `<div id="puzzle" hidden>
           <div class="puzzle-head"><label id="puzzleGoal" for="puzzleSlider" aria-live="polite"></label>
             <button type="button" id="puzzleRefresh">${t('换图','Refresh')}</button></div>
           <div class="puzzle-frame"><img id="puzzleStrip" alt="" draggable="false"></div>
           <input id="puzzleSlider" type="range" min="0" step="1" value="0" aria-describedby="puzzleHelp">
-          <span id="puzzleHelp">${t('拖动或用方向键调整，完成后点注册。', 'Drag or use arrow keys, then select Register.')}</span>
+          <span id="puzzleHelp">${verify ? t('拖动或用方向键调整，完成后点继续。','Drag or use arrow keys, then select Continue.') : t('拖动或用方向键调整，完成后点注册。', 'Drag or use arrow keys, then select Register.')}</span>
         </div>` : ''}
         <div class="modal-err" role="status" id="authErr"></div>
-        <button class="modal-btn" type="submit">${register ? t('注册', 'Register') : t('登录', 'Sign in')}</button>
+        <button class="modal-btn" type="submit">${verify ? t('继续','Continue') : register ? t('注册', 'Register') : t('登录', 'Sign in')}</button>
       </form>
-      <div class="modal-switch"><a href="${esc(switchHref)}">${register ? t('已有账号？返回登录', 'Already have an account? Sign in') : t('注册新账号', 'Create an account')}</a></div>
+      <div class="modal-switch"><a href="${esc(switchHref)}">${verify ? t('使用账号登录','Sign in instead') : register ? t('已有账号？返回登录', 'Already have an account? Sign in') : t('注册新账号', 'Create an account')}</a></div>
     </div></div>
   </section>`;
   return renderSitePage({
-    url, title: register ? t('注册', 'Sign up') : t('登录', 'Sign in'),
+    url, title: verify ? t('确认访问','Quick check') : register ? t('注册', 'Sign up') : t('登录', 'Sign in'),
     description: t('登录洞犀，领取限时福利、参与投稿和 Token 交换。', 'Sign in to Rhinoloot to claim gated benefits, submit listings and trade tokens.'),
     body, overHero: true,
     after: `<script>${authArtScript}</script><script>${authFormScript}</script>`,

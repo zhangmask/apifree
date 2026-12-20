@@ -1,3 +1,6 @@
+import { checkBehavior, observeBehavior, skipBehavior } from './behavior';
+import { cleanupSecurity, readSecurityEvents } from './security-events';
+import { verifiedCrawler, verifySearch } from './search-crawlers';
 // ===== Cloudflare Workers 主入口（洞犀 Rhinoloot 社区版）=====
 // 专注：投稿 → 审核 → 展示 + Key 互享，无采集系统
 
@@ -21,7 +24,7 @@ import {
   getCredits, addCredits, dailyCheckin,
   createSession, endSession
 } from './auth';
-import { crossOriginWrite, limitAuth, limitCrawler, monitor, securitySummary } from './security';
+import { crossOriginWrite, limitAuth, limitCrawler, monitor, securitySummary, verifyBrowse } from './security';
 import {
   handleKeySubmit, handleKeyList, handleKeyClaim, handleKeyView,
   handleKeyDelete, handleKeyTest, handleKeyMyClaims, handleKeyMyShares
@@ -63,11 +66,13 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const path = new URL(request.url).pathname;
     const crossSite = crossOriginWrite(request);
-    if (request.method !== 'OPTIONS' && path !== '/robots.txt' && path !== '/favicon.ico' &&
-        !path.startsWith('/assets/') && !path.startsWith('/api/auth/') && !crossSite) {
+    let source: string | undefined;
+    if (request.method !== 'OPTIONS' && !crossSite && (!skipBehavior(path) || path === '/login')) {
+      cleanupSecurity(env,ctx);
       const ua = request.headers.get('User-Agent') || '';
       const gpt = /\bGPTBot\b/i.test(ua);
-      if (gpt || (!verifiedCrawler(request) && (!ua || botIdentity(ua)))) {
+      const verified = !gpt && await verifySearch(request);
+      if (!verified && (gpt || (path !== '/login' && (!ua || botIdentity(ua))))) {
         try {
           const denied = await limitCrawler(request, env, path, gpt);
           if (denied) return denied;
@@ -78,10 +83,23 @@ export default {
           });
         }
       }
+      if (!verified && path !== '/login') {
+        try {
+          const result = await checkBehavior(request,env,path);
+          if (result.denied) return result.denied;
+          source = result.source;
+        } catch {
+          console.warn('Behavior check unavailable');
+        }
+      }
     }
     const response = crossSite
       ? json({ error: '禁止跨站写入' }, 403)
       : await handleRequest(request, env, ctx);
+    if (source && [401,403,404].includes(response.status)) {
+      ctx.waitUntil(observeBehavior(request,env,path,response.status,source)
+        .catch(() => console.warn('Behavior event unavailable')));
+    }
     monitor(request, response, env, ctx);
     const sensitive = /^\/api\/(auth|admin|keys)(\/|$)/.test(path);
     if (sensitive ||
@@ -163,6 +181,10 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       }
 
       if (path === '/bot') return page(getBotPage(url));
+      if (path === '/verify') return new Response(getLoginPage(url), { headers:{
+        'Content-Type':'text/html; charset=utf-8', 'Cache-Control':'no-store', 'X-Robots-Tag':'noindex'
+      } });
+      if (path === '/api/auth/verify' && method === 'POST') return await verifyBrowse(request,env);
       if (path === '/login') return page(getLoginPage(url));
       if (path === '/account' || path === '/account/') return page(getAccountPage(url));
       if (path === '/notifications' || path === '/notifications/') return page(getNotificationsPage(url));
@@ -323,6 +345,12 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext):
       // 管理员直接添加内容（长期福利/短期快讯）
       if (path === '/api/admin/add' && method === 'POST') {
         return await handleAdminAdd(request, env, ctx);
+      }
+      if (path === '/api/admin/security' && method === 'GET') {
+        const user = await getUserFromRequest(request, env);
+        if (!user) return json({ error: '未登录' }, 401);
+        if (!user.is_admin) return json({ error: '无权限' }, 403);
+        return json(await readSecurityEvents(env,url));
       }
       // 审核日志
       if (path === '/api/admin/logs' && method === 'GET') {
@@ -1875,11 +1903,6 @@ const KNOWN_BOTS: Array<[RegExp, string, string]> = [
 // 未经 Cloudflare 验证的自动化客户端按来源限流。
 const GENERIC_BOT_UA_RE = /crawler|spider|slurp|scrapy|curl\/|wget\/|python-requests|python-httpx|httpx\/|aiohttp|go-http-client|okhttp|java\/|node-fetch|undici|axios\/|headlesschrome|phantomjs|puppeteer|playwright|embedly|quora link preview|facebookexternalhit|bot/i;
 const BOT_TOKEN_RE = /(?:^|[\s;(])([A-Za-z0-9_.\-]{0,30}bot)(?:\/[\d.]|\s*\(|;|\)|\s|$)/i;
-
-function verifiedCrawler(request: Request) {
-  const signals = request.cf?.botManagement as { verifiedBot?: boolean } | undefined;
-  return signals?.verifiedBot === true;
-}
 
 function botIdentity(ua: string): { name: string; kind: string } | null {
   if (!ua) return null;

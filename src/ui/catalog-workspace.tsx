@@ -31,6 +31,13 @@ export function CatalogWorkspace({ initialView }: { initialView: CatalogView }) 
       const response = await fetch(href, { headers: { Accept: 'application/json' }, signal: request.signal });
       // 第 2 页起要登录：服务端给 401，这里直接把浏览器送去登录页（带着 next 回到这一页）
       if (response.status === 401) { window.location.assign(href); return; }
+      if (response.status === 429) {
+        const data = await response.json() as { error?:string; verify?:string };
+        if (data.error === 'verification_required' && data.verify?.startsWith('/verify?')) {
+          window.location.assign(data.verify);
+          return;
+        }
+      }
       if (!response.ok) throw new Error(`Catalog request: ${response.status}`);
       const next: CatalogView = await response.json();
       if (request.signal.aborted) return;
