@@ -1,7 +1,7 @@
 name = "rhinoloot"
 pages_build_output_dir = "dist"
 compatibility_date = "2025-12-01"
-compatibility_flags = ["nodejs_compat"]
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 
 # D1 数据库
 [[d1_databases]]
@@ -17,3 +17,5 @@ bucket_name = "rhinoloot-media"
 # 环境变量
 [vars]
 ENVIRONMENT = "production"
+PUBLIC_CONTACT_EMAIL = ""
+# JWT_SECRET must be a Pages secret. Use .dev.vars locally.

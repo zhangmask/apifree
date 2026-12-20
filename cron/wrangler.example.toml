@@ -1,0 +1,16 @@
+name = "rhinoloot-cron"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# 与 Pages 项目共用同一个 D1
+[[d1_databases]]
+binding = "DB"
+database_name = "apifree-db"
+database_id = "YOUR_D1_DATABASE_ID"
+
+# 每小时第 5 分钟跑一次（UTC）；SQL 内部按 +8 小时判断中国时区
+[triggers]
+crons = ["5 * * * *"]
+
+[observability]
+enabled = true

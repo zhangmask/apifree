@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS activities (
   extra_data TEXT,              -- 结构化 JSON（赛事时间线/奖金/主办方、API 参数等）
   is_llm_api INTEGER NOT NULL DEFAULT 0,  -- 是否大模型 API
   tags TEXT,                    -- 官方标签（逗号分隔，可检索）
+  collect_group TEXT,
   -- 福利内容
   title TEXT NOT NULL,
   description TEXT NOT NULL,
@@ -177,3 +178,38 @@ CREATE TABLE IF NOT EXISTS notifications (
   FOREIGN KEY (user_id) REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, is_read, created_at DESC);
+
+-- ===== 前端点击统计 =====
+-- 「Token 交换」「开发者接入」这类还没开放的入口：只记谁在哪儿点了，不存任何内容。
+-- 登录用户记 user_id / 冗余的账号信息，游客只记页面 + UA。
+CREATE TABLE IF NOT EXISTS click_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  target TEXT NOT NULL,              -- 'exchange' | 'developer'
+  user_id INTEGER,                   -- 已登录才有
+  user_name TEXT,                    -- 冗余：用户名
+  user_email TEXT,                   -- 冗余：邮箱
+  page TEXT,                         -- 从哪个页面点的
+  locale TEXT,
+  user_agent TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_click_target ON click_events(target, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_activities_collect_group ON activities(collect_group);
+
+CREATE TABLE IF NOT EXISTS collect_groups (
+  group_key TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  channel TEXT,
+  main_cat TEXT NOT NULL DEFAULT 'events',
+  sub_cat TEXT,
+  cadence TEXT NOT NULL DEFAULT 'weekly',
+  tier TEXT,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  targets_json TEXT NOT NULL DEFAULT '[]',
+  note TEXT,
+  last_checked_at TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

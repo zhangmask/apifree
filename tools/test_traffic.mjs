@@ -1,0 +1,81 @@
+/** Run after npm run build. Uses an in-memory SQLite database, never production D1. */
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import { Script } from 'node:vm';
+import worker from '../dist/_worker.js';
+import { signToken } from '../src/auth.ts';
+
+const sql = new DatabaseSync(':memory:');
+for (const file of ['add_analytics_20261219','add_click_content_region_20261219']) {
+  sql.exec(readFileSync(new URL('../migrations/' + file + '.sql', import.meta.url),'utf8'));
+}
+sql.exec(`CREATE TABLE activities(id INTEGER, title TEXT);
+  INSERT INTO activities VALUES (10,'Demo');
+  INSERT INTO analytics_pv(visitor,path,ts) VALUES
+  ('returning','/',datetime('now','-3 days')),('returning','/',datetime('now','-2 days'));`);
+let catalogReads = 0;
+const db = {
+  batch: statements => Promise.all(statements.map(s => s.all())),
+  prepare(query) {
+    if (/SELECT id, title, platform, main_cat/.test(query)) {
+      catalogReads++;
+      return { all: async () => ({results:[{id:10,main_cat:'api',sub_cat:'long',title:'GPU',platform:'Demo',
+        status:'approved',description:'GPU',source_url:'https://example.org/',created_at:'2023-01-01 12:00:00'}]}) };
+    }
+    const stmt = sql.prepare(query.replaceAll('?1', ':days'));
+    let args = [];
+    return {
+      bind(...values) { args = query.includes('?1') ? [{days:values[0]}] : values; return this; },
+      async run() { return stmt.run(...args); },
+      async first() { return stmt.get(...args); },
+      async all() { return { results: stmt.all(...args) }; }
+    };
+  }
+};
+const env = {DB:db, JWT_SECRET:crypto.randomUUID()};
+const token = await signToken({id:1,is_admin:1,admin_level:1,username:'test',email:'test@example.org'},env);
+const auth = {Authorization:'Bearer '+token};
+const request = (path,init) => worker.fetch(new Request('https://rhinoloot.pages.dev'+path,init),env,{waitUntil(){}});
+const event = async (data,headers={}) => (await request('/api/metrics',{method:'POST',headers,
+  body:JSON.stringify({event:'pv',visitor:'sample-1',path:'/',...data})})).json();
+assert.equal((await event({},auth)).counted,false);
+await event({path:'/?utm_source=github&utm_campaign=awesome&token=secret'});
+await event({path:'/browse?q=missing',empty:true});
+await event({path:'/browse?q=person@example.org'});
+await event({path:'/content/10'});
+await event({event:'click',path:'/content/10',target:'official',href:'https://example.org/?access_token=abc'});
+await event({event:'click',path:'/content/10',target:'success'});
+await event({visitor:'sample-2',path:'/content/10'});
+await event({visitor:'sample-2',event:'click',target:'official',path:'/content/11'});
+await event({event:'click',target:'nav'},{'user-agent':'Googlebot'});
+const admin = '/api/admin/analytics?days=7';
+assert.equal((await request(admin)).status,401);
+const report = await (await request(admin,{headers:auth})).json();
+assert(report.success,JSON.stringify(report));
+assert.equal(report.data.totals.uv,3);
+assert.equal(report.data.totals.clicks,3);
+const g = report.data.growth;
+assert.equal(g.details,2);
+assert.equal(g.official,1);
+assert.equal(g.returning,1);
+assert.equal(g.retention[0].retained,1);
+assert.equal(g.reports.find(r=>r.content_id===10).confirmed,1);
+assert.equal(g.sources.find(x=>x.name==='github / awesome').converted,1);
+assert.deepEqual(g.searches,[{name:'missing',n:1,converted:1}]);
+assert(!/secret|person|access_token/.test(JSON.stringify(report)));
+assert.equal((await request(admin)).status,401);
+for (const path of ['/','/browse?kind=api&q=GPU','/sitemap.xml','/feed.xml','/llms.txt']) {
+  const r=await request(path);
+  assert.equal(r.status,200,path);
+  assert((await r.text()).includes('/content/10'),path);
+}
+assert.equal(catalogReads,1);
+const page = await (await request('/admin',{headers:auth})).text();
+assert(page.includes('转化路径'));
+for (const doc of [page,await (await request('/')).text()]) {
+  for (const script of doc.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Script(script[1]);
+}
+console.log('PASS: access control, attribution, feedback, retention, search, privacy, shared catalog cache');
+sql.close();
+process.exit(0);

@@ -1,6 +1,14 @@
 # 依赖
 node_modules/
 
+# 数据备份与线上快照（体积大、含业务数据，不入库）
+backup/
+_live_*.json
+d1_*.json
+
+# 导入器按批次生成的 SQL（可由 JSONL 重生成）
+tools/sql/import_*.sql
+
 # Wrangler 本地配置与缓存
 .wrangler/
 .wrangler-config/
@@ -32,6 +40,14 @@ build/
 *.log
 npm-debug.log*
 
+# 国内节点运行时（配置含密钥、库与图片是线上数据镜像，不入库）
+cn-node/config.json
+cn-node/config.prod.json
+cn-node/data/
+cn-node/media/
+cn-node/logs/
+cn-node/certs/
+
 # Flutter
 flutter/.dart_tool/
 flutter/.flutter-plugins
@@ -40,4 +56,48 @@ flutter/build/
 flutter/.packages
 flutter/ios/Pods/
 flutter/android/.gradle/
+
+# Cloudflare account-specific bindings and local credentials
+wrangler.toml
+.dev.vars.*
+*.pem
+*.p12
+*.key
+*.sqlite*
+*.db
+*.sql.gz
+*.har
+auth.md
+**/__pycache__/
+.pytest_cache/
+
+# Local collection, private snapshots, exports and design/test artifacts
+/.mimosa/
+/.v2c/
+/.video_agent/
+/_probe/
+/out/
+/shots/
+/poster_assets/
+/xhs_notes/
+/competition-searcher-main/
+/mockup/
+/design/
+/apifree_d1.json
+/cand*.jsonl
+/cands.tsv
+/site_*.json
+/xhs_*.json*
+/data/*.jsonl
+/official_report*.html
+/*_report.html
+/*.xlsx
+/*.zip
+/*.png
+/*.jpg
+/*.mp4
+/.known_xhs_ids.txt
+/tools/sql/fix*.sql
+/tools/sql/update_*.sql
+/tools/sql/*cleanup*.sql
 /_loadtest.users.json

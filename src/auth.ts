@@ -2,21 +2,9 @@
 // 邮箱密码注册/登录，JWT token
 // 密码用 PBKDF2 哈希（Cloudflare Workers 原生支持 Web Crypto API）
 
-// JWT 签名密钥 —— 部署时必须用 wrangler secret put JWT_SECRET 设置
-// 若未设置，应用将无法启动（此处抛错而非使用弱回退密钥）
-let _jwtSecret: string | null = null;
-function getJwtSecret(env?: any): string {
-  if (env?.JWT_SECRET) {
-    _jwtSecret = env.JWT_SECRET;
-  } else if (_jwtSecret) {
-    return _jwtSecret;
-  } else {
-    // 开发环境用环境变量，生产环境必须配置 secret
-    const secret = Deno?.env?.get('JWT_SECRET') ?? process?.env?.JWT_SECRET;
-    if (secret) return _jwtSecret = secret;
-    throw new Error('JWT_SECRET 未配置，请在 wrangler.toml 的 [vars] 或通过 wrangler secret 设置 JWT_SECRET');
-  }
-  return _jwtSecret;
+function getJwtSecret(env: Pick<Env, 'JWT_SECRET'>): string {
+  if (!env.JWT_SECRET) throw new Error('JWT_SECRET 未配置');
+  return env.JWT_SECRET;
 }
 
 export interface AuthUser {
@@ -88,7 +76,7 @@ function bytesToB64Url(bytes: Uint8Array): string {
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-export async function signToken(user: AuthUser, env?: any): Promise<string> {
+export async function signToken(user: AuthUser, env: Pick<Env, 'JWT_SECRET'>): Promise<string> {
   const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const payload = base64UrlEncode(JSON.stringify({
     id: user.id,
@@ -110,7 +98,7 @@ export async function signToken(user: AuthUser, env?: any): Promise<string> {
   return data + '.' + sigB64;
 }
 
-export async function verifyToken(token: string, env?: any): Promise<AuthUser | null> {
+export async function verifyToken(token: string, env: Pick<Env, 'JWT_SECRET'>): Promise<AuthUser | null> {
   try {
     const parts = token.split('.');
     if (parts.length !== 3) return null;
@@ -143,16 +131,37 @@ export async function verifyToken(token: string, env?: any): Promise<AuthUser | 
 }
 
 // ===== 请求辅助：从 header 提取当前用户 =====
+// 页面跳转（浏览器直接 GET）带不了 Authorization 头，所以登录/注册时同时种一个同源 cookie，
+// 服务端才能在这些请求上认出「已登录」，全站浏览门禁才不会被自己的用户挡住。
+const SESSION_COOKIE = 'rl_session';
+const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
+
+function cookieValue(request: Request, name: string): string | null {
+  const raw = request.headers.get('Cookie') || '';
+  const match = raw.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+export function sessionCookie(token: string, request: Request): string {
+  const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';
+  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${SESSION_MAX_AGE}; HttpOnly; SameSite=Lax${secure}`;
+}
+
+export function clearSessionCookie(): string {
+  return `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`;
+}
+
 export async function getUserFromRequest(request: Request, env: Env): Promise<AuthUser | null> {
   const auth = request.headers.get('Authorization') || request.headers.get('authorization');
-  if (!auth || !auth.startsWith('Bearer ')) return null;
-  const token = auth.slice(7);
+  const token = auth && auth.startsWith('Bearer ') ? auth.slice(7) : cookieValue(request, SESSION_COOKIE);
+  if (!token) return null;
   return await verifyToken(token, env);
 }
 
 export interface Env {
   DB: D1Database;
   ENVIRONMENT: string;
+  JWT_SECRET?: string;
 }
 
 // ===== CORS =====

@@ -2,24 +2,22 @@
 // 三级权限：超管(admin_level=2) 管理员(1) 用户(0)
 // 超管可任免管理员；管理员与超管均可审核投稿、直接发布内容
 
+import { TAG_POOLS } from '../tag_pools';
+import { categoryLabel, kinds, subcategories } from '../catalog';
+import { themeTokens } from './theme';
+
 export function getAdminPage(): string {
+  const mains = kinds.map(kind => [kind, categoryLabel(kind, 'zh')]);
+  const tax = Object.fromEntries(kinds.map(kind => [kind, subcategories(kind).map(([sub, label]) => [sub, label[0]])]));
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>洞犀 Rhinoloot · 管理后台</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=IBM+Plex+Sans:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   *,*::before,*::after { margin:0; padding:0; box-sizing:border-box; }
-  :root {
-    --paper:#F1ECE0; --surface:#FAF6EC; --surface-2:#FFFFFF;
-    --rule:#D9CFBC; --rule-soft:#E4DCC9;
-    --ink:#2A2218; --ink-2:#5C4F3F; --ink-3:#8A7B66; --ink-4:#B3A48C;
-    --accent:#C8553D; --moss:#5C7A4A; --amber:#A6731B;
-  }
+  ${themeTokens}
   body {
     font-family:'IBM Plex Sans',sans-serif;
     background:var(--paper); color:var(--ink);
@@ -178,6 +176,13 @@ export function getAdminPage(): string {
   .log-action.demote { color:var(--amber); background:rgba(166,115,27,.1); }
   .log-title { color:var(--ink); font-weight:500; }
   .log-meta { color:var(--ink-3); font-family:'IBM Plex Mono',monospace; font-size:11px; margin-top:3px; }
+  body,button,input,select,textarea,.title,.auth-box h2 { font-family:var(--font); }
+  header { border-bottom:1px solid var(--rule); padding-inline:var(--gutter); }
+  .title { font-weight:760; }
+  .title em { font-style:normal; }
+  .card,.auth-box,.add-form { border-radius:var(--radius-panel); }
+  input,select,textarea,.review-btn { border-radius:var(--radius-control); }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 </style>
 </head>
 <body>
@@ -205,14 +210,8 @@ export function getAdminPage(): string {
   let pendingCount = 0;
 
   // 类目体系（与后端 TAXONOMY 一致）
-  const MAINS = [['events','活动概览'],['products','产品推荐'],['api','API 福利'],['news','AI 资讯'],['cases','AI 实践案例']];
-  const TAX = {
-    events: [['hackathon','黑客松'],['contest','创赛'],['algorithm','算法赛事'],['aigc','AIGC 赛事'],['other','其他']],
-    products: [['hot','热门工具'],['featured','精品推荐']],
-    api: [['long','长期福利'],['short','短期活动']],
-    news: [['release','模型发布'],['industry','行业动态']],
-    cases: [['practice','实战案例'],['tutorial','教程指南']]
-  };
+  const MAINS = ${JSON.stringify(mains)};
+  const TAX = ${JSON.stringify(tax)};
   function subOpts(main, sel) {
     return (TAX[main]||[]).map(c => '<option value="'+c[0]+'"'+(c[0]===sel?' selected':'')+'>'+c[1]+'</option>').join('');
   }
@@ -270,21 +269,23 @@ export function getAdminPage(): string {
   function switchTab(tab) {
     const cnt = pendingCount > 0 ? '<span class="cnt">'+pendingCount+'</span>' : '';
     const adminTab = myLevel === 2
-      ? '<button class="tab '+(tab==='admins'?'active':'')+'" onclick="switchTab(\\'admins\\')">管理员</button>'
+      ? '<button class="tab '+(tab==='admins'?'active':'')+'" onclick="switchTab(&#39;admins&#39;)">管理员</button>'
       : '';
     document.getElementById('content').innerHTML =
       '<div class="tabs">' +
-        '<button class="tab '+(tab==='pending'?'active':'')+'" onclick="switchTab(\\'pending\\')">待审核 '+cnt+'</button>' +
-        '<button class="tab '+(tab==='content'?'active':'')+'" onclick="switchTab(\\'content\\')">内容管理</button>' +
-        '<button class="tab '+(tab==='add'?'active':'')+'" onclick="switchTab(\\'add\\')">发布内容</button>' +
+        '<button class="tab '+(tab==='pending'?'active':'')+'" onclick="switchTab(&#39;pending&#39;)">待审核 '+cnt+'</button>' +
+        '<button class="tab '+(tab==='content'?'active':'')+'" onclick="switchTab(&#39;content&#39;)">内容管理</button>' +
+        '<button class="tab '+(tab==='add'?'active':'')+'" onclick="switchTab(&#39;add&#39;)">发布内容</button>' +
         adminTab +
-        '<button class="tab '+(tab==='logs'?'active':'')+'" onclick="switchTab(\\'logs\\')">操作日志</button>' +
+        '<button class="tab '+(tab==='analytics'?'active':'')+'" onclick="switchTab(&#39;analytics&#39;)">访问统计</button>' +
+        '<button class="tab '+(tab==='logs'?'active':'')+'" onclick="switchTab(&#39;logs&#39;)">操作日志</button>' +
       '</div>' +
       '<div id="tabBody"></div>';
     if (tab === 'pending') loadPending();
     else if (tab === 'content') loadContentMgmt();
     else if (tab === 'add') renderAddForm();
     else if (tab === 'admins') loadAdmins();
+    else if (tab === 'analytics') loadAnalytics();
     else loadLogs();
   }
 
@@ -310,17 +311,21 @@ export function getAdminPage(): string {
       body.innerHTML = r.data.map((a,i) => {
         const m = TAX[a.main_cat] ? a.main_cat : MAINS[0][0];
         const s = (TAX[m]||[]).some(c => c[0]===a.sub_cat) ? a.sub_cat : TAX[m][0][0];
+        let contact = '';
+        try { contact = JSON.parse(a.extra_data || '{}').contact || ''; } catch(e) {}
         reviewMain[a.id] = m; reviewSub[a.id] = s;
         return '<div class="card" data-id="'+a.id+'">' +
           '<div class="card-top">' +
             '<span class="badge">№'+String(i+1).padStart(3,'0')+'</span>' +
             '<span class="badge">'+escapeHtml(a.platform||'—')+'</span>' +
+            (a.collect_group ? '<span class="badge">组 '+escapeHtml(a.collect_group)+'</span>' : '') +
             (a.submitter_name ? '<span class="badge user">投稿 @'+escapeHtml(a.submitter_name)+'</span>' : '') +
           '</div>' +
           '<h3>'+escapeHtml(a.title)+'</h3>' +
           '<p>'+escapeHtml(a.description||'—')+'</p>' +
           (a.content_md ? '<p style="color:var(--ink-3);font-size:12px;border-left:2px solid var(--rule);padding-left:8px;max-height:72px;overflow:hidden">'+escapeHtml(a.content_md.slice(0,300))+(a.content_md.length>300?'…':'')+'</p>' : '') +
           (a.tags ? '<p style="font-size:11px;color:var(--moss)">标签：'+escapeHtml(a.tags)+'</p>' : '') +
+          (contact ? '<p style="font-size:12px;color:var(--accent)">联系方式：'+escapeHtml(contact)+'</p>' : '') +
           '<div class="meta">' +
             (a.source_url ? '<a href="'+escapeHtml(a.source_url)+'" target="_blank">来源 ↗</a> · ' : '') +
             (a.benefit_amount ? '福利：'+escapeHtml(a.benefit_amount)+' · ' : '') +
@@ -329,15 +334,15 @@ export function getAdminPage(): string {
           '<div class="actions">' +
             '<select class="cat-select" onchange="pickMain('+a.id+',this.value)">' + mainOpts(m) + '</select>' +
             '<select class="cat-select" id="subSel'+a.id+'" onchange="pickSub('+a.id+',this.value)">' + subOpts(m, s) + '</select>' +
-            '<button class="review-btn approve" onclick="doReview('+a.id+',\\'approve\\')">录用</button>' +
+            '<button class="review-btn approve" onclick="doReview('+a.id+',&#39;approve&#39;)">录用</button>' +
             '<button class="review-btn reject" onclick="showReject('+a.id+')">驳回</button>' +
-            '<button class="review-btn reject" style="border-color:var(--accent);color:var(--accent)" onclick="doDelete('+a.id+',\\''+escapeHtml(a.title).replace(/'/g,"\\\\'")+'\\',\\'pending\\')">删除</button>' +
+            '<button class="review-btn reject" style="border-color:var(--accent);color:var(--accent)" onclick="doDelete('+a.id+',&#39;pending&#39;)">删除</button>' +
           '</div>' +
           '<div class="reject-box" id="rejBox'+a.id+'">' +
             '<textarea id="rejReason'+a.id+'" placeholder="驳回原因（必填，将站内通知投稿者）" style="width:100%;min-height:52px;font-family:IBM Plex Sans,sans-serif;font-size:12px;padding:7px 9px;border:1px solid var(--accent);background:var(--surface-2);color:var(--ink);outline:none;resize:vertical"></textarea>' +
             '<div style="display:flex;gap:8px;margin-top:8px">' +
               '<button class="review-btn reject" style="border-color:var(--accent);color:var(--accent)" onclick="doReject('+a.id+')">确认驳回并通知</button>' +
-              '<button class="review-btn" onclick="document.getElementById(\\'rejBox'+a.id+'\\').style.display=\\'none\\'">取消</button>' +
+              '<button class="review-btn" onclick="document.getElementById(&#39;rejBox'+a.id+'&#39;).style.display=&#39;none&#39;">取消</button>' +
             '</div>' +
           '</div>' +
         '</div>';
@@ -395,7 +400,10 @@ export function getAdminPage(): string {
   }
 
   // ===== 删除内容（待审核/已发布均可） =====
-  async function doDelete(id, title, fromTab) {
+  async function doDelete(id, fromTab) {
+    const card = document.querySelector('.card[data-id="'+id+'"]');
+    const tEl = card && (card.querySelector('h3') || card.querySelector('.t'));
+    const title = tEl ? tEl.textContent.trim() : '';
     if (!confirm('确认删除《' + title + '》？\\n删除后不可恢复，将通知投稿者。')) return;
     try {
       const r = await fetch('/api/admin/delete', {
@@ -403,7 +411,6 @@ export function getAdminPage(): string {
       }).then(r=>r.json());
       if (r.success) {
         toast(r.message);
-        const card = document.querySelector('.card[data-id="'+id+'"]');
         if (card) card.style.opacity = '.3';
         setTimeout(() => { if (fromTab==='content') loadContentMgmt(); else loadPending(); }, 600);
       } else { toast(r.error||'删除失败'); }
@@ -441,9 +448,12 @@ export function getAdminPage(): string {
             (a.platform ? escapeHtml(a.platform) + ' · ' : '') +
             '发布于 '+new Date(a.created_at).toLocaleString('zh-CN')+
           '</div>' +
+          '<div class="meta" style="margin-top:4px">被点击 <strong style="color:var(--ink)">' + (a.clicks || 0) + '</strong> 次（访客 ' + (a.click_uv || 0) + '）' +
+            (a.click_regions && a.click_regions.length ? ' · IP 地区：' + a.click_regions.map(function (r) { return escapeHtml(clickRegionText(r)) + ' ×' + r.n; }).join('、') : ' · 暂无点击地区') +
+          '</div>' +
           '<div class="actions">' +
             '<a class="review-btn" href="/content/'+a.id+'" target="_blank">查看 ↗</a>' +
-            '<button class="review-btn reject" style="border-color:var(--accent);color:var(--accent)" onclick="doDelete('+a.id+',\\''+escapeHtml(a.title).replace(/'/g,"\\\\'")+'\\',\\'content\\')">删除</button>' +
+            '<button class="review-btn reject" style="border-color:var(--accent);color:var(--accent)" onclick="doDelete('+a.id+',&#39;content&#39;)">删除</button>' +
           '</div>' +
         '</div>';
       }).join('');
@@ -453,13 +463,7 @@ export function getAdminPage(): string {
   }
 
   // ===== 发布内容（结构化表单，与投稿页同构；管理员发布即上线，带官方标识）=====
-  const TAG_POOLS = {
-    events: ['有奖金','免费参赛','学生可参赛','团队参赛','线上举办','线下举办','国际赛事','国内赛事','提供算力','新手友好','就业机会'],
-    products: ['免费','开源','图像生成','视频生成','语音合成','多模态','Agent','RAG','微调','代码助手','浏览器插件','桌面应用','移动端','国产'],
-    api: ['送 Token','免费额度','无需绑卡','新用户专享','学生认证','开源模型','国产模型','国际模型'],
-    news: ['开源发布','技术突破','融资动态','政策监管','模型评测','行业分析','AI 安全'],
-    cases: ['入门级','进阶','完整项目','提示词','工作流','本地部署','避坑指南','效率提升']
-  };
+  const TAG_POOLS = ${JSON.stringify(TAG_POOLS)};
   let adTags = [];
   let adPeriods = [];
   let adMainV = 'events', adSubV = 'hackathon';
@@ -485,6 +489,11 @@ export function getAdminPage(): string {
           '<div class="field"><label>截止日期</label><input id="adEnd" type="date"></div>' +
         '</div>' +
         '<div id="adExtra"></div>' +
+        '<div class="sec-title">参与与使用</div>' +
+        '<div class="field"><label for="adRegions">已核实的适用地区</label><input id="adRegions" placeholder="GLOBAL（全球）或 CN, US 等地区代码"></div>' +
+        '<div class="field"><label for="adClaimSteps">领取或报名步骤（每行一步）</label><textarea id="adClaimSteps" rows="3"></textarea></div>' +
+        '<div class="field"><label for="adUsage">怎么用</label><textarea id="adUsage" rows="2"></textarea></div>' +
+        '<div class="field"><label for="adSponsor">赞助方（仅合作内容填写）</label><input id="adSponsor" maxlength="120"></div>' +
         '<div class="sec-title">正文 / Markdown</div>' +
         '<div class="md-tools">' +
           '<button type="button" class="mini-btn" onclick="adPickImage()">插入图片（自动压缩至 1MB 内）</button>' +
@@ -495,6 +504,7 @@ export function getAdminPage(): string {
         '<div class="field"><textarea id="adMd" class="md" oninput="adMdInput(this)" placeholder="# 标题\\n\\n正文支持 Markdown：**加粗**、[链接](https://...)、![图片](https://...)"></textarea></div>' +
         '<div class="sec-title">官方标签 / Tags（按当前板块显示，可检索）</div>' +
         '<div class="chip-box" id="adTagBox">' + adTagChips() + '</div>' +
+        (adMainV === 'events' ? '<div style="font-size:11px;color:var(--ink-4);margin-top:6px">「大额算力补贴」仅限 ≥ $20（约 ¥144）的算力额度，需在描述/额度里写明。</div>' : '') +
         '<div class="sec-title">官方推荐语 / Summary</div>' +
         '<div class="field"><textarea id="adSummary" style="min-height:52px" placeholder="官方推荐理由（可选），显示在详情页"></textarea></div>' +
         '<div class="auth-err" id="adErr"></div>' +
@@ -522,7 +532,7 @@ export function getAdminPage(): string {
           '<div class="field"><label>比赛开始</label><input id="adEventStart" type="datetime-local"></div>' +
           '<div class="field"><label>比赛结束</label><input id="adEventEnd" type="datetime-local"></div>' +
         '</div>' +
-        '<button class="add-period" onclick="adPeriods.push({name:\\'\\',start:\\'\\',end:\\'\\'});buildAddExtra()">+ 添加自定义时间段（线下赛 / 半决赛 / 决赛等）</button>' +
+        '<button class="add-period" onclick="adPeriods.push({name:&#39;&#39;,start:&#39;&#39;,end:&#39;&#39;});buildAddExtra()">+ 添加自定义时间段（线下赛 / 半决赛 / 决赛等）</button>' +
         '<div id="adPeriodList">' + adPeriodRows() + '</div>' +
         '<div class="sec-title">赛事详情 / Details</div>' +
         '<div class="row">' +
@@ -723,6 +733,10 @@ export function getAdminPage(): string {
       body.extra_data = { benefit_note: adVal('adBenefitNote') };
       if (!body.extra_data.benefit_note) { err.textContent = '请填写福利说明'; return; }
     }
+    Object.assign(body.extra_data, {
+      eligible_regions: adVal('adRegions'), claim_steps: adVal('adClaimSteps'),
+      usage_note: adVal('adUsage'), sponsor: adVal('adSponsor')
+    });
     try {
       const r = await fetch('/api/admin/add', { method:'POST', headers:authH(), body:JSON.stringify(body) }).then(r=>r.json());
       if (r.success) {
@@ -733,7 +747,7 @@ export function getAdminPage(): string {
           '<p>《'+escapeHtml(title)+'》已作为官方内容发布</p>' +
           '<p style="margin-top:16px;display:flex;gap:8px;justify-content:center">' +
             '<a class="review-btn approve" href="/content/'+r.id+'" target="_blank">查看文章 ↗</a>' +
-            '<button class="review-btn" onclick="switchTab(\\'content\\')">内容管理</button>' +
+            '<button class="review-btn" onclick="switchTab(&#39;content&#39;)">内容管理</button>' +
             '<button class="review-btn" onclick="renderAddForm()">继续发布</button>' +
           '</p></div>';
       } else { err.textContent = r.error||'发布失败'; }
@@ -867,6 +881,181 @@ export function getAdminPage(): string {
           '</div>';
         }).join('') + '</div>';
     } catch(e) { body.innerHTML = '<div class="empty"><h3>加载失败</h3></div>'; }
+  }
+
+  // ===== 访问统计 =====
+  // 第一方匿名统计：PV / UV / 地区 / 热门页面 / 点击 / 来源站点（时间按北京时间切日）
+  let analyticsDays = 7;
+  let analyticsRegionNames = null;
+  try { analyticsRegionNames = new Intl.DisplayNames(['zh-CN'], { type: 'region' }); } catch (e) {}
+  function analyticsCountry(code) {
+    if (!code || code === '??') return '未知';
+    try { return (analyticsRegionNames && analyticsRegionNames.of(code) || code) + ' (' + code + ')'; } catch (e) { return code; }
+  }
+  function clickRegionText(r) {
+    if (!r) return '未知';
+    const parts = [];
+    if (r.region && r.region !== r.city) parts.push(r.region);
+    if (r.city) parts.push(r.city);
+    return analyticsCountry(r.country) + (parts.length ? ' · ' + parts.join(' · ') : '');
+  }
+  function analyticsTable(head, rows) {
+    if (!rows.length) return '<div style="font-size:12px;color:var(--ink-3);padding:8px 0">暂无数据</div>';
+    return '<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr>' +
+      head.map(function (h) { return '<th style="text-align:left;padding:6px 8px;color:var(--ink-3);font-weight:500;border-bottom:1px solid var(--rule-soft);white-space:nowrap">' + h + '</th>'; }).join('') +
+      '</tr></thead><tbody>' +
+      rows.map(function (cells) { return '<tr>' + cells.map(function (c) { return '<td style="padding:6px 8px;border-bottom:1px solid var(--rule-soft);vertical-align:top;word-break:break-all">' + c + '</td>'; }).join('') + '</tr>'; }).join('') +
+      '</tbody></table>';
+  }
+  function toggleTrafficExclusion() {
+    try {
+      if (localStorage.getItem('rl_ignore_metrics') === '1') localStorage.removeItem('rl_ignore_metrics');
+      else localStorage.setItem('rl_ignore_metrics', '1');
+      loadAnalytics();
+    } catch { alert('请先允许浏览器使用本地存储'); }
+  }
+  async function loadAnalytics(d) {
+    if (d) analyticsDays = d;
+    const body = document.getElementById('tabBody');
+    if (!body) return;
+    body.innerHTML = '<div class="empty"><h3>载入中</h3></div>';
+    try {
+      const r = await fetch('/api/admin/analytics?days=' + analyticsDays, { headers: authH() }).then(function (x) { return x.json(); });
+      if (!r.success) { body.innerHTML = '<div class="empty"><h3>暂无统计数据</h3><p>' + escapeHtml(r.error || '') + '</p></div>'; return; }
+      const data = r.data;
+      const rangeBtn = function (n, label) {
+        const on = analyticsDays === n;
+        return '<button class="review-btn" style="' + (on ? 'background:var(--accent);color:#fff;border-color:var(--accent)' : '') + '" onclick="loadAnalytics(' + n + ')">' + label + '</button>';
+      };
+      const statCard = function (label, value, sub) {
+        return '<div style="flex:1 1 140px;min-width:140px;background:var(--surface);border:1px solid var(--rule-soft);padding:14px 16px">' +
+          '<div style="font-size:11px;color:var(--ink-3);letter-spacing:.04em">' + label + '</div>' +
+          '<div style="font-size:26px;font-weight:700;' + "font-family:'IBM Plex Mono',monospace" + ';margin-top:4px">' + value + '</div>' +
+          (sub ? '<div style="font-size:11px;color:var(--ink-3);margin-top:2px">' + sub + '</div>' : '') + '</div>';
+      };
+      const panel = function (title, inner) {
+        return '<div style="flex:1 1 320px;min-width:280px;background:var(--surface);border:1px solid var(--rule-soft);padding:12px 14px">' +
+          '<div style="font-size:12px;font-weight:600;margin-bottom:8px">' + title + '</div>' + inner + '</div>';
+      };
+      let ignored = false;
+      try { ignored = localStorage.getItem('rl_ignore_metrics') === '1'; } catch {}
+      let html = '<div style="display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap">' +
+        '<button class="review-btn" onclick="toggleTrafficExclusion()">' + (ignored ? '恢复统计本浏览器' : '排除本浏览器访问') + '</button>' +
+        '<span style="font-size:12px;color:var(--ink-3)">统计范围</span>' + rangeBtn(1, '今天') + rangeBtn(7, '近 7 天') + rangeBtn(30, '近 30 天') + rangeBtn(90, '近 90 天') +
+        '<span style="font-size:11px;color:var(--ink-3);margin-left:auto">北京时间 · 管理员不计入新增访问 · 缓存 1 分钟</span></div>';
+      html += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">' +
+        statCard('浏览量 PV', data.totals.pv, '今日 ' + data.today.pv) +
+        statCard('访客 UV', data.totals.uv, '今日 ' + data.today.uv) +
+        statCard('点击', data.totals.clicks, '今日 ' + data.today.clicks) +
+        statCard('点击访客', data.totals.clickers, '今日 ' + data.today.clickers) + '</div>';
+
+      html += '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start">';
+      const g = data.growth;
+      const rate = (v, base) => base ? (100 * v / base).toFixed(1) + '%' : '—';
+      html += panel('转化路径 · 去重访客', analyticsTable(['步骤', '访客', '上一步转化率'], [
+        ['到访', data.totals.uv, '—'], ['浏览详情', g.details, rate(g.details, data.totals.uv)],
+        ['随后点击该内容的官方入口', g.official, rate(g.official, g.details)]
+      ]) + '<small>筛选页访问 ' + g.filtered + ' 人 · 跨日回访 ' + g.returning + ' 人。点出不代表领取成功。</small>');
+      html += panel('渠道 · 统计期首次访问', analyticsTable(['来源 / 媒介 / 活动', '访客', '点出', '点出率'], g.sources.map(x =>
+        [escapeHtml(x.name), x.n, x.converted, rate(x.converted, x.n)])));
+      html += panel('搜索需求', analyticsTable(['关键词', '结果页浏览', '无结果'], g.searches.map(x =>
+        [escapeHtml(x.name), x.n, x.converted])));
+      html += panel('新访客留存 · 仅计算观察期已满的访客', analyticsTable(['首次访问后', '可观察', '当天回访', '留存率'], [1,7,30].map(n => {
+        const x = g.retention.find(v => v.n === n);
+        return [n + ' 天', x ? x.eligible : '—', x ? x.retained : '—', x ? rate(x.retained, x.eligible) : '—'];
+      })));
+      html += panel('官网点击与用户反馈 · 各列按访客去重', analyticsTable(['内容', '点出', '自报成功', '待核查'], g.reports.map(x =>
+        ['<a href="/content/' + Number(x.content_id) + '" target="_blank" rel="noopener">' + escapeHtml(x.title || '#' + x.content_id) + '</a>', x.official, x.confirmed, x.invalid])));
+      html += panel('每日趋势 · 上线前无记录的日期显示为 0', analyticsTable(['日期', 'PV', 'UV', '点击'], data.daily.slice().reverse().map(function (x) {
+        return [escapeHtml(x.day), x.pv, x.uv, x.clicks];
+      })));
+      html += panel('地区分布（按 PV）', analyticsTable(['地区', 'PV', 'UV'], data.countries.map(function (x) {
+        return [escapeHtml(analyticsCountry(x.country)), x.pv, x.uv];
+      })));
+      html += panel('热门页面（Top 20）', analyticsTable(['页面', 'PV', 'UV'], data.pages.slice(0, 20).map(function (x) {
+        return ['<a href="' + escapeHtml(x.path) + '" target="_blank" style="color:var(--accent)">' + escapeHtml(x.path) + '</a>', x.pv, x.uv];
+      })));
+      const clickKind = { official: '官方入口', success: '自报成功', invalid: '反馈失效', outbound: '外链', detail: '详情页', nav: '导航', link: '链接', cta: '按钮' };
+      html += panel('点击排行（Top 30）', analyticsTable(['类型', '点击内容', '所在页', '次数'], data.clicks.slice(0, 30).map(function (x) {
+        const href = x.href || '';
+        const shown = escapeHtml((x.label || '').slice(0, 40) || href);
+        const link = /^https?:\/\//.test(href) ? '<a href="' + escapeHtml(href) + '" target="_blank" rel="noopener" style="color:var(--accent)">' + shown + '</a><div style="font-size:10px;color:var(--ink-3);word-break:break-all">' + escapeHtml(href.slice(0, 110)) + '</div>' : shown;
+        return [clickKind[x.target] || escapeHtml(x.target), link, escapeHtml(x.path || ''), x.n];
+      })));
+      html += panel('各内容被点击次数 & IP 地区（Top 30）', analyticsTable(['内容', '点击', '访客', 'IP 地区（次数）'], (data.content_clicks || []).slice(0, 30).map(function (x) {
+        const title = '<a href="/content/' + x.content_id + '" target="_blank" style="color:var(--accent)">' + escapeHtml((x.title || '').slice(0, 36) || ('内容 #' + x.content_id)) + '</a>' +
+          '<div style="font-size:10px;color:var(--ink-3)">#' + x.content_id + (x.detail_clicks ? ' · 列表/卡片点击 ' + x.detail_clicks : '') + '</div>';
+        const regions = (x.regions && x.regions.length) ? x.regions.map(function (r) { return escapeHtml(clickRegionText(r)) + ' ×' + r.n; }).join('<br>') : '<span style="color:var(--ink-3)">—</span>';
+        return [title, x.clicks, x.uv, regions];
+      })));
+      html += panel('来源站点（外部来源）', analyticsTable(['来源', '次数'], data.referers.map(function (x) {
+        return [escapeHtml(x.referer), x.n];
+      })));
+      html += '</div>';
+      html += '<div id="botPanel" style="margin-top:16px"></div>';
+      body.innerHTML = html;
+      loadBotPanel();
+    } catch (e) { body.innerHTML = '<div class="empty"><h3>加载失败</h3></div>'; }
+  }
+
+  // ===== Bot / AI 访问记录（访问统计页下半部分）=====
+  function botTime(s) {
+    if (!s) return '—';
+    try { return new Date(String(s).replace(' ', 'T') + 'Z').toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }); } catch (e) { return String(s); }
+  }
+  async function loadBotPanel() {
+    const host = document.getElementById('botPanel');
+    if (!host) return;
+    host.innerHTML = '<div style="font-size:12px;color:var(--ink-3)">Bot / AI 访问记录载入中…</div>';
+    try {
+      const r = await fetch('/api/admin/bots?days=' + analyticsDays, { headers: authH() }).then(function (x) { return x.json(); });
+      if (!r.success) { host.innerHTML = ''; return; }
+      const d = r.data;
+      const kindLabel = { ai: 'AI · UA', search: '搜索 · UA', bot: '爬虫 · UA', declared: '已声明',
+        'ai:verified': 'AI · CF 已验证爬虫', 'search:verified': '搜索 · CF 已验证爬虫', 'bot:verified': 'CF 已验证爬虫' };
+      const stat = function (label, value, sub) {
+        return '<div style="flex:1 1 130px;min-width:130px;background:var(--surface);border:1px solid var(--rule-soft);padding:12px 14px">' +
+          '<div style="font-size:11px;color:var(--ink-3)">' + label + '</div>' +
+          '<div style="font-size:22px;font-weight:700;margin-top:3px">' + value + '</div>' +
+          (sub ? '<div style="font-size:11px;color:var(--ink-3);margin-top:2px">' + sub + '</div>' : '') + '</div>';
+      };
+      const box = function (title, inner) {
+        return '<div style="flex:1 1 320px;min-width:280px;background:var(--surface);border:1px solid var(--rule-soft);padding:12px 14px">' +
+          '<div style="font-size:12px;font-weight:600;margin-bottom:8px">' + title + '</div>' + inner + '</div>';
+      };
+      let html = '<div style="background:var(--surface);border:1px solid var(--rule-soft);padding:12px 14px;margin-bottom:10px">' +
+        '<div style="font-size:13px;font-weight:600">Bot / AI 访问记录</div>' +
+        '<div style="font-size:12px;color:var(--ink-3);margin-top:4px">政策：禁止商业使用；登录了就行 —— 抓取前请先登录洞犀账号（身份声明走 POST /api/bot/declare，自愿，不在页面填表）。未登录的 bot / 爬虫 / AI（含搜索引擎与链接预览）不被拦截，公开内容照常返回 200；须知只进结构化数据不改页面：JSON 顶层第一个字段 bot_notice、feed.xml 顶部注释、响应头 X-Crawl-Policy 等，HTML 页面原样返回；翻到第 2 页及以后等需登录处才强制登录，并标为「未登录遇登录墙」。登录后的访问记到账号 id 上。每次访问都会记录。</div></div>';
+      html += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">' +
+        stat('Bot 访问（记录）', d.summary.visits, '累计 ' + d.summary.totalVisitsAllTime) +
+        stat('未登录遇登录墙', d.summary.blockedVisits, '翻页/需登录处被拒') +
+        stat('已登录放行', d.summary.loggedInVisits, '带 Cookie 或 Bearer') +
+        stat('已声明', d.summary.declaredVisits, '声明名单 ' + d.summary.declarations + ' 个') +
+        stat('未声明', d.summary.undeclaredVisits, '已记录但未登记') +
+        stat('识别的 Bot', d.summary.bots, '独立访客 ' + d.summary.visitors) + '</div>';
+      html += '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start">';
+      html += box('Bot 排行', analyticsTable(['名称', '类型', '已声明', '访问', '被拒', '最近'], (d.bots || []).map(function (x) {
+        return [escapeHtml(x.bot_name || '—'), kindLabel[x.kind] || escapeHtml(x.kind || ''), x.declared ? '是' : '否', x.visits, x.blocked || 0, escapeHtml(botTime(x.last_seen))];
+      })));
+      html += box('抓取路径 Top 20', analyticsTable(['路径', '访问', '最近'], (d.paths || []).map(function (x) {
+        return ['<span style="word-break:break-all">' + escapeHtml(x.path) + '</span>', x.visits, escapeHtml(botTime(x.last_seen))];
+      })));
+      html += box('声明名单', analyticsTable(['名称', '运营方 / 联系', 'UA 标识', '登记', '命中'], (d.declarations || []).map(function (x) {
+        return [
+          escapeHtml(x.name) + (x.status !== 'declared' ? ' <span style="color:var(--ink-3)">(' + escapeHtml(x.status) + ')</span>' : ''),
+          escapeHtml((x.operator || '—') + (x.contact ? ' · ' + x.contact : '')),
+          escapeHtml(x.user_agent || '—'),
+          escapeHtml(botTime(x.created_at)),
+          (x.hit_count || 0) + (x.last_seen_at ? '<div style="font-size:10px;color:var(--ink-3)">最近 ' + escapeHtml(botTime(x.last_seen_at)) + '</div>' : '')
+        ];
+      })));
+      html += box('最近 Bot 访问', analyticsTable(['时间', '名称', '状态', '已声明', '路径', '地区'], (d.recent || []).map(function (x) {
+        const status = x.blocked ? '<span style="color:var(--accent)">遇登录墙·未登录</span>' : (x.user_id ? '放行·已登录 #' + x.user_id : '放行·未登录');
+        return [escapeHtml(botTime(x.ts)), escapeHtml(x.bot_name || '—') + ' <span style="color:var(--ink-3)">' + (kindLabel[x.kind] || '') + '</span>', status, x.declared ? '是' : '否', '<span style="word-break:break-all">' + escapeHtml(x.path) + '</span>', escapeHtml((x.country || '—') + (x.asn ? ' · ' + x.asn : ''))];
+      })));
+      html += '</div>';
+      host.innerHTML = html;
+    } catch (e) { host.innerHTML = ''; }
   }
 
   function escapeHtml(s) {
