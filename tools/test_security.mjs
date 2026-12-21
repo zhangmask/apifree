@@ -30,14 +30,20 @@ try {
   Date.now = () => now;
   async function call(path, cookie = '', body, headers = {}, settings = env, cf = {}) {
     const tasks = [];
+    const reqHeaders = { Origin: origin, 'User-Agent': 'Mozilla/5.0', 'Content-Type': 'application/json', 'CF-Connecting-IP': '192.0.2.1', ...headers };
+    // 匿名请求不带 Cookie 头（空字符串的 Cookie 头也会被当成「带登录态」）
+    if (cookie) reqHeaders.Cookie = cookie; else delete reqHeaders.Cookie;
     const req = new Request(origin + path, {
-      method: body ? 'POST' : 'GET', body: JSON.stringify(body),
-      headers: { Cookie: cookie, Origin: origin, 'User-Agent': 'Mozilla/5.0', 'Content-Type': 'application/json', 'CF-Connecting-IP': '192.0.2.1', ...headers }
+      method: body ? 'POST' : 'GET', body: JSON.stringify(body), headers: reqHeaders
     });
     Object.defineProperty(req,'cf',{value:cf});
     const response = await worker.fetch(req, settings, {waitUntil(task) { tasks.push(task); }});
     await Promise.all(tasks);
-    if (path.startsWith('/api/')) assert.match(response.headers.get('cache-control'), /no-store/);
+    // 匿名公开的单条内容 JSON 允许 public, max-age=300 缓存（带 ETag）；其余 /api/ 和登录态一律 no-store
+    const cacheControl = response.headers.get('cache-control') || '';
+    if (path.startsWith('/api/') && !(!cookie && path.startsWith('/api/content/') && cacheControl === 'public, max-age=300')) {
+      assert.match(cacheControl, /no-store/);
+    }
     return response;
   }
   const password = crypto.randomUUID();
@@ -327,6 +333,13 @@ try {
   assert.equal(quotaStatus(old,noon+12*3600000).current,null);
   assert.match(await (await call('/content/10')).text(),/name="metrics-mode" content="feedback"/);
   assert.equal((await call('/api/content/10')).status,200);
+  const publicContent = await call('/api/content/10');
+  assert.equal(publicContent.headers.get('cache-control'), 'public, max-age=300');
+  assert.match(publicContent.headers.get('etag'), /^"[0-9a-f]{32}"$/);
+  assert.equal((await call('/api/content/10','',undefined,{'If-None-Match':publicContent.headers.get('etag')})).status,304);
+  assert.equal((await call('/api/content/10','',undefined,{'If-None-Match':'"stale"'})).status,200);
+  assert.match((await call('/api/content/10',user)).headers.get('cache-control'), /no-store/);
+  assert.equal((await call('/api/content/10',user)).headers.get('etag'),null);
   assert.equal((await call('/browse?page=2')).status,302);
   assert.equal((await call('/browse?page=2',user)).status,200);
   assert.equal((await call('/sitemap.xml')).status,200);

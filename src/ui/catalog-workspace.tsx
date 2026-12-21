@@ -100,7 +100,7 @@ export function CatalogWorkspace({ initialView }: { initialView: CatalogView }) 
   const results = <>
     <div className="results-line"><span role="status">{t(`${view.count} 条档案`, `${view.count} ${view.count === 1 ? 'listing' : 'listings'}`)}</span>
       <div className="results-actions">
-        <ButtonLink href={view.botHref} variant="secondary" size="sm"><Bot size={15} aria-hidden />{t('交给 Bot', 'Send to a bot')}</ButtonLink>
+        <ButtonLink href={view.botHref} variant="secondary" size="sm" rel="nofollow"><Bot size={15} aria-hidden />{t('交给 Bot', 'Send to a bot')}</ButtonLink>
       </div>
     </div>
     {view.cards.length ? <Archive locale={view.locale} cards={view.cards} /> : <Card>
@@ -111,7 +111,7 @@ export function CatalogWorkspace({ initialView }: { initialView: CatalogView }) 
       <CardFooter><ButtonLink variant="outline" href={view.resetHref} onClick={event => followPage(event, view.resetHref)}>{t('重置筛选', 'Reset filters')}</ButtonLink></CardFooter>
     </Card>}
     {view.landing && view.nextHref && <div className="pagination"><ButtonLink href={view.nextHref} variant="outline">{t('浏览全部档案', 'Browse all listings')} <ArrowRight size={15} aria-hidden /></ButtonLink></div>}
-    {!view.landing && <p className="muted"><a className="link" href={'/feed.xml' + feed.search}>
+    {!view.landing && <p className="muted"><a className="link" rel="nofollow" href={'/feed.xml' + feed.search}>
       {t('订阅当前筛选结果 · RSS', 'Subscribe to these results · RSS')}</a></p>}
     {!view.landing && view.pageCount > 1 && <nav className="pagination pager" aria-label={t('分页', 'Pagination')}>
       {view.page > 1 && <a className="pager-step" href={pageHref(view.page - 1)} rel="prev">{t('上一页', 'Previous')}</a>}

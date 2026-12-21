@@ -108,6 +108,110 @@ function detailFacts(entry: Entry, locale: Locale): Pick<ListingDetail, 'facts' 
   return { facts: facts.filter(([, value]) => value), requirements: requirements.filter(([, value]) => value) };
 }
 
+/** JSON-LD 里的日期：ISO 8601，带站点统一的 +08:00 偏移，和页面上显示的日历日期一致。 */
+function isoDate(value: unknown): string | undefined {
+  const time = typeof value === 'number' ? value : activityTime(value);
+  if (time === null || !Number.isFinite(time)) return undefined;
+  return new Date(time + 8 * 3600_000).toISOString().slice(0, 19) + '+08:00';
+}
+
+interface EntityContext {
+  origin: string; detailUrl: string; summary: string; description: string; category: string;
+  source: string | null; original: string | null; cover: string | null; tags: string[];
+  published?: string; updated?: string; submitter?: string;
+}
+
+/**
+ * 结构化数据按条目类型给：
+ * 赛事 → Event（起止时间、线上/线下、主办方、报名 Offer），
+ * API 福利 / 工具 → SoftwareApplication + Offer，资讯 → NewsArticle，其余 → Article。
+ * 缺的字段直接省略，不编造；null 值不会出现在 JSON-LD 里。
+ */
+function entityJsonLd(entry: Entry, context: EntityContext) {
+  const { row, extra } = entry;
+  const { origin, detailUrl, summary, category, source, cover, tags } = context;
+  const official = source || detailUrl;
+  const website = safeUrl(extra.website);
+  const ended = entry.state === 'ended';
+  const keywords = tags.length ? tags.join(', ') : undefined;
+  const description = summary || context.description.slice(0, 300) || undefined;
+  const id = detailUrl + '#listing';
+
+  if (row.main_cat === 'events') {
+    const venue = asText(extra.venue);
+    const online = entry.online || /^线上/.test(venue);
+    const offline = !online && (!!venue || tags.includes('线下举办'));
+    const mixed = online && (tags.includes('线下举办') || (!!venue && !/^线上/.test(venue)));
+    const startDate = isoDate(extra.event_start) || isoDate(row.start_date) || isoDate(extra.reg_start);
+    let endDate = isoDate(extra.event_end) || isoDate(row.end_date) || isoDate(entry.deadline ?? undefined);
+    if (startDate && endDate && Date.parse(endDate) < Date.parse(startDate)) endDate = undefined;
+    const free = tags.includes('免费参赛') || /free|免费/i.test(asText(extra.fee));
+    const virtual = { '@type': 'VirtualLocation', url: official, name: venue || row.platform };
+    const place = { '@type': 'Place', name: venue || row.platform, address: asText(extra.location) || undefined };
+    return {
+      '@type': 'Event', '@id': id,
+      name: row.title, description, url: detailUrl, image: cover || undefined, keywords,
+      startDate, endDate,
+      eventStatus: 'https://schema.org/EventScheduled',
+      eventAttendanceMode: 'https://schema.org/' + (mixed ? 'MixedEventAttendanceMode' : offline ? 'OfflineEventAttendanceMode' : 'OnlineEventAttendanceMode'),
+      location: mixed ? [virtual, place] : offline ? place : virtual,
+      organizer: { '@type': 'Organization', name: asText(extra.organizer) || row.platform, url: website || undefined },
+      offers: {
+        '@type': 'Offer', url: official,
+        ...(free ? { price: '0', priceCurrency: 'CNY' } : {}),
+        availability: ended ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
+        validFrom: isoDate(extra.reg_start),
+        validThrough: isoDate(extra.reg_end) || isoDate(entry.deadline ?? undefined),
+      },
+      isAccessibleForFree: free || undefined,
+      inLanguage: 'zh-CN',
+    };
+  }
+
+  if (row.main_cat === 'api' || row.main_cat === 'products') {
+    const isApi = row.main_cat === 'api';
+    return {
+      '@type': 'SoftwareApplication', '@id': id,
+      name: row.title, description, url: detailUrl, image: cover || undefined, keywords,
+      applicationCategory: 'DeveloperApplication',
+      operatingSystem: isApi ? undefined : 'Web',
+      offers: {
+        '@type': 'Offer', name: entry.value || undefined, description: asText(extra.benefit_note) || undefined,
+        url: official, price: '0', priceCurrency: 'CNY',
+        availability: ended ? 'https://schema.org/Discontinued' : 'https://schema.org/InStock',
+        validThrough: isoDate(entry.deadline ?? undefined),
+      },
+      provider: { '@type': 'Organization', name: row.platform, url: website || undefined },
+      datePublished: context.published, dateModified: context.updated,
+      inLanguage: 'zh-CN',
+    };
+  }
+
+  if (row.main_cat === 'news') {
+    return {
+      '@type': 'NewsArticle', '@id': id,
+      headline: row.title.slice(0, 110), description, url: detailUrl,
+      mainEntityOfPage: { '@type': 'WebPage', '@id': detailUrl },
+      image: cover ? [cover] : undefined,
+      datePublished: context.published, dateModified: context.updated,
+      articleSection: category, keywords,
+      author: context.submitter ? { '@type': 'Person', name: context.submitter }
+        : { '@type': 'Organization', name: '洞犀 Rhinoloot', url: origin + '/' },
+      publisher: { '@type': 'Organization', name: 'Rhinoloot', alternateName: '洞犀', url: origin + '/' },
+      inLanguage: 'zh-CN',
+    };
+  }
+
+  return {
+    '@type': 'Article', '@id': id, headline: row.title, articleSection: category, description,
+    datePublished: context.published, dateModified: context.updated,
+    publisher: { '@type': 'Organization', name: 'Rhinoloot', url: origin + '/' },
+    keywords, image: cover || undefined,
+    citation: [...new Set([official, context.original].filter(Boolean))],
+    author: context.submitter ? { '@type': 'Person', name: context.submitter } : undefined,
+  };
+}
+
 export function getMissingPage(url: URL) {
   const locale = getLocale(url);
   const title = wording(locale, '内容不存在或未发布', 'This listing is unavailable');
@@ -149,21 +253,28 @@ export async function getContentPage(env: Env, id: number, request: Request) {
   };
   const title = entry.state === 'ended' ? t('已结束｜', 'Ended | ') + row.title : row.title;
   const snippet = [isOpportunity ? detail.status : '', summary || row.title].filter(Boolean).join(' · ');
+  const entity = entityJsonLd(entry, {
+    origin: url.origin, detailUrl, summary, description, category, source, original, cover, tags,
+    published: data.published_at || undefined, updated: data.updated_at || undefined, submitter: row.submitter_name || ''
+  });
   const jsonLd = {
-    '@context': 'https://schema.org', '@type': 'WebPage', url: detailUrl, name: title,
-    description: snippet, lastReviewed: /^\d{4}-\d{2}-\d{2}$/.test(row.verified_at || '') ? row.verified_at : undefined,
-    breadcrumb: { '@type': 'BreadcrumbList', itemListElement: [
-      ...detail.path.map((link, i) => ({ '@type': 'ListItem', position: i + 1, name: link.label, item: new URL(link.href, url.origin).href })),
-      { '@type': 'ListItem', position: detail.path.length + 1, name: row.title },
-    ] },
-    mainEntity: {
-      '@type': 'Article', headline: row.title, articleSection: category, description: summary || undefined,
-      datePublished: data.published_at || undefined, dateModified: data.updated_at || undefined,
-      publisher: { '@type': 'Organization', name: 'Rhinoloot', url: url.origin + '/' },
-      keywords: tags.join(',') || undefined, image: cover || undefined,
-      citation: [...new Set([source, original].filter(Boolean))],
-      author: row.submitter_name ? { '@type': 'Person', name: row.submitter_name } : undefined,
-    },
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebPage', '@id': detailUrl + '#webpage', url: detailUrl, name: title,
+        description: snippet, inLanguage: locale === 'en' ? 'en' : 'zh-CN',
+        lastReviewed: /^\d{4}-\d{2}-\d{2}$/.test(row.verified_at || '') ? row.verified_at : undefined,
+        breadcrumb: { '@id': detailUrl + '#breadcrumb' }, mainEntity: { '@id': detailUrl + '#listing' },
+      },
+      {
+        '@type': 'BreadcrumbList', '@id': detailUrl + '#breadcrumb',
+        itemListElement: [
+          ...detail.path.map((link, i) => ({ '@type': 'ListItem', position: i + 1, name: link.label, item: new URL(link.href, url.origin).href })),
+          { '@type': 'ListItem', position: detail.path.length + 1, name: row.title },
+        ],
+      },
+      entity,
+    ],
   };
   const prompt = t(`读取 ${data.json_url}\n核对适用地区、时效与领取条件。按 claim.steps 和官方页面操作。涉及绑卡、付费或新开账号时先向我确认。`,
     `Read ${data.json_url}\nCheck eligibility, dates, and requirements. Use claim.steps and the official provider page. Ask me first if payment, card details, or a new account are required.`);
@@ -210,7 +321,7 @@ export async function getContentPage(env: Env, id: number, request: Request) {
     ${renderWidget('detail', detail, header)}
     ${cover ? `<figure class="detail-cover"><img src="${esc(cover)}" alt="" loading="lazy"></figure>` : ''}
     ${bodySections}
-    ${tags.length ? `<div class="tag-list">${tags.map(tag => `<a class="chip${EVENT_PERK_TAGS.includes(tag) ? ' badge' : ''}" href="${esc(siteHref('/browse?tag=' + encodeURIComponent(tag), locale))}">${esc(tag)}</a>`).join('')}</div>` : ''}
+    ${tags.length ? `<div class="tag-list">${tags.map(tag => `<a class="chip${EVENT_PERK_TAGS.includes(tag) ? ' badge' : ''}" rel="nofollow" href="${esc(siteHref('/browse?tag=' + encodeURIComponent(tag), locale))}">${esc(tag)}</a>`).join('')}</div>` : ''}
     <section class="detail-section" aria-labelledby="bot-detail-title"><h2 id="bot-detail-title">${t('交给 Bot', 'Send to a bot')}</h2>
       ${isOpportunity ? `<div class="gate-panel" data-bot-gate><p>${t('登录后查看领取步骤与交给 Bot 的核对指令；官方入口上方可免登录直达。', 'Sign in to see the claim steps and the bot checklist; the official link above works without signing in.')}</p>
         <button class="btn btn-primary" type="button" onclick="openAuth()">${t('登录 / 注册', 'Sign in')}</button></div>

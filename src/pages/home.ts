@@ -156,7 +156,7 @@ function updateDigest(events: TimelineEntry[], locale: Locale) {
   };
   return `<section class="changes" id="updates" aria-labelledby="changes-title">
     <div class="section-heading"><h2 id="changes-title">${t('最近有变化', 'Latest changes')}</h2>
-      <a class="link" href="${esc(siteHref('/browse?sort=updated&state=all', locale))}">${t('全部更新', 'All updates')} →</a></div>
+      <a class="link" rel="nofollow" href="${esc(siteHref('/browse?sort=updated&state=all', locale))}">${t('全部更新', 'All updates')} →</a></div>
     <ul class="changes-list">${events.slice(0, 6).map(row).join('')}</ul>
   </section>`;
 }
@@ -189,7 +189,7 @@ function deadlineRadar(entries: Entry[], locale: Locale, now: number) {
   };
   return `<section class="radar" id="deadlines" aria-labelledby="radar-title">
     <div class="section-heading"><h2 id="radar-title">${t('截止雷达', 'Deadline radar')}</h2>
-      <a class="link" href="${esc(siteHref('/browse?within=30&state=open&sort=deadline', locale))}">${t('按截止时间浏览', 'Browse by deadline')} →</a></div>
+      <a class="link" rel="nofollow" href="${esc(siteHref('/browse?within=30&state=open&sort=deadline', locale))}">${t('按截止时间浏览', 'Browse by deadline')} →</a></div>
     <div class="radar-groups">${groups.map(group => `<div class="radar-group">
       <h3><b>${esc(group.name)}</b><small>${esc(group.hint)} · ${group.list.length}</small></h3>
       <ul>${group.list.slice(0, 6).map(row).join('')}</ul>
@@ -299,7 +299,7 @@ function catalogMarkup(view: CatalogView) {
         ${view.tabs.map(tab => `<a href="${esc(tab.href)}"${view.active === tab.value ? ' aria-current="page"' : ''}>${esc(tab.label)}</a>`).join('')}
       </nav>
       <div class="results-line"><span>${t(`${view.count} 条档案`, `${view.count} ${view.count === 1 ? 'listing' : 'listings'}`)}</span>
-        <div class="results-actions"><a class="link" href="${esc(view.botHref)}">${t('交给 Bot', 'Send to a bot')} ↗</a></div>
+        <div class="results-actions"><a class="link" rel="nofollow" href="${esc(view.botHref)}">${t('交给 Bot', 'Send to a bot')} ↗</a></div>
       </div>
       ${view.cards.length ? renderArchive(view.cards, view.locale) : `<div class="empty">
         <h3>${t('没有匹配的档案', 'No matching listings')}</h3><p>${t('试试调整筛选条件，或查看其他分类', 'Change the filters or browse another category')}</p>
@@ -327,8 +327,8 @@ export function getHomePage(url: URL, entries: Entry[], now = Date.now()) {
     ${deadlineRadar(entries, locale, now)}
     ${updateDigest(events, locale)}
     <nav class="tag-list" aria-label="${t('追踪更新', 'Track updates')}">
-      <a class="chip" href="${esc(siteHref('/browse?sort=newest&date=published&from=' + today, locale))}">${t('今日新增', 'New today')} · ${added}</a>
-      <a class="chip" href="${esc(siteHref('/feed.xml?digest=weekly&state=all', locale))}">${t('订阅近 7 天变化 · RSS', 'Last 7 days · RSS')}</a>
+      <a class="chip" rel="nofollow" href="${esc(siteHref('/browse?sort=newest&date=published&from=' + today, locale))}">${t('今日新增', 'New today')} · ${added}</a>
+      <a class="chip" rel="nofollow" href="${esc(siteHref('/feed.xml?digest=weekly&state=all', locale))}">${t('订阅近 7 天变化 · RSS', 'Last 7 days · RSS')}</a>
       <a class="chip" href="https://github.com/zhangmask/awesome-free-ai-apis">GitHub · Awesome Free AI APIs ↗</a>
     </nav>
     <nav class="tag-list" aria-label="${t('热门专题', 'Popular topics')}">${topics.map(topic =>
@@ -342,7 +342,14 @@ export function getHomePage(url: URL, entries: Entry[], now = Date.now()) {
     key === 'lang' || key.startsWith('utm_') || (!landing && key === 'kind' && view.filters.values.kind)));
   const address = new URL(siteHref(canonical, locale), url.origin).href;
   const graph = [
-    ...(landing ? [{ '@type': 'WebSite', name: 'Rhinoloot', alternateName: '洞犀', url: url.origin + '/' }] : []),
+    ...(landing ? [{
+      '@type': 'WebSite', name: 'Rhinoloot', alternateName: '洞犀', url: url.origin + '/',
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: { '@type': 'EntryPoint', urlTemplate: url.origin + '/browse?q={search_term_string}' },
+        'query-input': 'required name=search_term_string',
+      },
+    }] : []),
     { '@type': 'CollectionPage', name: title, description, url: address, inLanguage: locale === 'en' ? 'en' : 'zh-CN',
       mainEntity: { '@type': 'ItemList', itemListElement: view.cards.map((card, i) => ({
         '@type': 'ListItem', position: i + 1, name: card.title, url: url.origin + '/content/' + card.id,
@@ -373,7 +380,7 @@ export function getBotPage(url: URL) {
   const body = `<div class="wrap reading bot-reading">
     <header class="detail-head"><h1 class="page-title">${t('让 AI 帮你找机会', 'Find opportunities with your AI')}</h1><p class="deck">${description}</p></header>
     <section class="detail-section" id="handoff">
-      ${renderWidget('botHandoff', handoff, `<p class="bot-message">${esc(message)}</p><p><a class="link" href="${esc(handoff.archiveHref)}">${t('查看档案', 'View listings')}</a></p>`)}
+      ${renderWidget('botHandoff', handoff, `<p class="bot-message">${esc(message)}</p><p><a class="link" rel="nofollow" href="${esc(handoff.archiveHref)}">${t('查看档案', 'View listings')}</a></p>`)}
     </section>
   </div>`;
   return renderSitePage({ url, title, description, body });

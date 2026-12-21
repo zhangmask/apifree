@@ -225,9 +225,12 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
         return page(html || getMissingPage(url), html ? 200 : 404);
       }
 
-      // AI 抓取入口：llms.txt（全站内容索引，纯文本）
+      // AI 抓取入口：llms.txt（精简索引）+ llms-full.txt（全量目录），纯文本
       if (path === '/llms.txt') {
         return await publicIndex(request, env, ctx, handleLlmsTxt);
+      }
+      if (path === '/llms-full.txt') {
+        return await publicIndex(request, env, ctx, handleLlmsFullTxt);
       }
 
       // 搜索引擎 / AI 爬虫：robots.txt
@@ -236,22 +239,45 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
         return new Response(
           '# 洞犀 Rhinoloot 抓取规则：\n' +
           '# 1) 禁止商业使用：未经书面许可，禁止将本站内容或数据用于任何商业目的（含商业模型训练、转售、商业数据服务）。\n' +
-          '# 2) 抓取前请先登录：先注册并登录洞犀账号 ' + base + '/login ，或 POST ' + base + '/api/auth/login，使用同一 HTTP 会话保存并回传 rl_session Cookie。\n' +
-          '#    未登录也可以查看公开内容（首页、档案第 1 页、详情页），翻到第 2 页及以后需要登录。高频匿名 GPTBot 需登录，其他未验证的高频抓取会被限速。\n' +
-          '# 3) 身份声明自愿，不影响访问：愿意留个记录的，请在首次抓取时 POST ' + base + '/api/bot/declare（JSON：name 名称、operator 所属组织、contact 联系方式、user_agent、purpose 用途、rate_limit 预计抓取频率），告诉我们你是谁、哪个组织、大概多久来一次。已声明名单：GET 同地址。\n' +
-          '# 4) 通过限流的 bot / AI 访问会按日去重记录：User-Agent、路径、时间、地区、是否已登录、是否已声明、是否在需登录处被拦。\n\n' +
-          'User-agent: *\nAllow: /\n\nSitemap: ' + base + '/sitemap.xml\n\n# AI/LLM 索引入口\n# ' + base + '/llms.txt\n# 单条内容 JSON：' + base + '/api/content/<id>\n',
+          '# 2) 匿名可抓公开内容：/、/browse（第 1 页）、/content/<id>、/api/content/<id>、/api/catalog、/feed.xml、/sitemap.xml、/llms.txt、/llms-full.txt。\n' +
+          '#    翻到第 2 页及以后、领取步骤与 /account 等需要登录：' + base + '/login 或 POST ' + base + '/api/auth/login。\n' +
+          '# 3) 未登录限速：未验证的自动抓取每个来源 30 次/分钟，超出返回 429 + Retry-After；每分钟超过 90 次封禁 16 分钟。匿名 GPTBot 60 次/分钟，超出返回 401 need_login。已通过 IP 反查验证的搜索引擎爬虫（Googlebot / Bingbot / OAI-SearchBot）不受此限。\n' +
+          '# 4) 身份声明自愿，不影响访问：首次抓取时可 POST ' + base + '/api/bot/declare（JSON：name 名称、operator 所属组织、contact 联系方式、user_agent、purpose 用途、rate_limit 预计抓取频率），告诉我们你是谁、哪个组织、大概多久来一次。已声明名单：GET 同地址。\n' +
+          '# 5) 通过限流的 bot / AI 访问会按日去重记录：User-Agent、路径、时间、地区、是否已登录、是否已声明、是否在需登录处被拦。\n' +
+          '# 6) 筛选参数组合（标签、状态、排序、日期、页码等）不产生独立内容，已禁止抓取。\n\n' +
+          'User-agent: *\nAllow: /\n\n' +
+          '# 参数组合陷阱：同一批内容被拼成大量 URL，抓了不收录、纯消耗抓取配额\n' +
+          'Disallow: /bot?\n' +
+          'Disallow: /feed.xml?\n' +
+          'Disallow: /api/catalog?\n' +
+          'Disallow: /browse?*state=\n' +
+          'Disallow: /browse?*sort=\n' +
+          'Disallow: /browse?*within=\n' +
+          'Disallow: /browse?*from=\n' +
+          'Disallow: /browse?*to=\n' +
+          'Disallow: /browse?*date=\n' +
+          'Disallow: /browse?*page=\n' +
+          'Disallow: /browse?*sub=\n' +
+          'Disallow: /browse?*region=\n' +
+          'Disallow: /browse?*min=\n' +
+          'Disallow: /browse?*max=\n' +
+          'Disallow: /browse?*currency=\n\n' +
+          '# 需要登录的页面\n' +
+          'Disallow: /admin\nDisallow: /account\nDisallow: /notifications\nDisallow: /submit\nDisallow: /exchange\nDisallow: /api/auth/\n\n' +
+          'Sitemap: ' + base + '/sitemap.xml\n\n' +
+          '# AI/LLM 索引入口：' + base + '/llms.txt （精简索引）· ' + base + '/llms-full.txt （全量目录）\n' +
+          '# 单条内容 JSON：' + base + '/api/content/<id>\n',
           { headers: { 'Content-Type': 'text/plain; charset=utf-8' } }
         );
       }
 
       if (path === '/sitemap.xml') return await publicIndex(request, env, ctx, handleSitemap);
 
-      // AI 抓取入口：单条内容 JSON
+      // AI 抓取入口：单条内容 JSON（匿名公开 GET 走边缘缓存 + ETag）
       if (path.startsWith('/api/content/') && method === 'GET') {
         const id = Number(path.match(/^\/api\/content\/(\d+)\/?$/)?.[1]);
         if (!Number.isSafeInteger(id) || id <= 0) return json({ error: '参数错误' }, 400);
-        return await handleContentJson(request, env, id);
+        return await handleContentJson(request, env, ctx, id);
       }
 
       // 点击统计：还没开放的入口（Token 交换 / 开发者接入）记一笔「谁在哪儿点了」
@@ -1535,26 +1561,68 @@ async function handleNotificationsRead(request: Request, env: Env): Promise<Resp
 }
 
 /**
- * llms.txt：AI 抓取入口，全站已发布内容索引（纯文本）
+ * llms.txt：AI 抓取入口的「精简索引」（按 llmstxt.org 惯例：H1 + 一句话 + 少量分组链接，< 5 KB）
+ * 全量目录在 /llms-full.txt
  * GET /llms.txt
  */
 async function handleLlmsTxt(request: Request, env: Env): Promise<Response> {
   const base = new URL(request.url).origin;
-  const entries = (await loadEntries(env.DB)).filter(e => e.row.status === 'approved')
-    .sort((a, b) => Number(a.state === 'ended') - Number(b.state === 'ended') || b.updated - a.updated);
+  const entries = (await loadEntries(env.DB)).filter(e => e.row.status === 'approved');
+  const open = entries.filter(e => e.state !== 'ended').length;
   const lines: string[] = [
     '# 洞犀 Rhinoloot',
     '',
+    '> 洞犀 Rhinoloot 收录 AI 赛事、API 福利、开发者工具与科技资讯，每条标注奖金或额度、参与资格、截止时间与官方来源。Rhinoloot indexes AI hackathons, API credits, developer tools and AI news with prizes, eligibility, deadlines and official links.',
+    '',
+    `## 核心入口 · Core (${open} 条在申 · ${entries.length} 条已收录)`,
+    `- [全部档案 · All listings](${base}/browse): 当前在申的 ${open} 条`,
+    `- [API 福利 · API credits](${base}/browse?kind=api): 免费额度、代金券、报名送 Token`,
+    `- [开发者赛事 · Competitions](${base}/browse?kind=events): 奖金、资格与报名截止`,
+    `- [开发者工具 · Tools](${base}/browse?kind=products): 有免费档或学生优惠的工具`,
+    `- [科技资讯 · Tech news](${base}/browse?kind=news): 模型与产品发布、行业动态`,
+    '',
+    '## 专题 · Topics',
+    ...topics.map(topic => `- [${topic.title[1]} · ${topic.title[0]}](${base}/browse?${topic.query})`),
+    '',
+    '## 数据与全量目录 · Data',
+    `- [全量目录 llms-full.txt](${base}/llms-full.txt): 全部 ${entries.length} 条的逐条摘要、截止时间、资格、价值与链接`,
+    `- [单条内容 JSON](${base}/api/content/{id}): 字段含 title、status、value、deadline_at、eligibility、claim.official_url、claim.steps`,
+    `- [筛选目录 JSON](${base}/api/catalog): 支持 kind、q、tag、state、page 等参数`,
+    `- [RSS](${base}/feed.xml): 最近 30 条更新；/feed.xml?digest=weekly 为近 7 天变化`,
+    `- [站点地图](${base}/sitemap.xml)`,
+    '',
+    '## 抓取规则 · Bot rules',
+    '- 禁止商业使用：不得将本站内容或数据用于商业模型训练、转售或商业数据服务。',
+    '- 匿名可抓公开内容；未登录限速 30 次/分钟（超出返回 429 + Retry-After），匿名 GPTBot 60 次/分钟（超出返回 401 need_login）；已验证的搜索引擎爬虫不受限。',
+    `- 翻到第 2 页起、领取步骤与 /account 等需要登录：${base}/login 或 POST ${base}/api/auth/login。`,
+    `- 身份声明自愿：POST ${base}/api/bot/declare（完整规则见同地址）。`,
+    ''
+  ];
+  return new Response(lines.join('\n'), {
+    headers: { ...corsHeaders(base), 'Content-Type': 'text/plain; charset=utf-8' }
+  });
+}
+
+/**
+ * llms-full.txt：全量目录（全部已发布内容的逐条摘要与链接），给需要穷举的 AI / 爬虫。
+ * GET /llms-full.txt
+ */
+async function handleLlmsFullTxt(request: Request, env: Env): Promise<Response> {
+  const base = new URL(request.url).origin;
+  const entries = (await loadEntries(env.DB)).filter(e => e.row.status === 'approved')
+    .sort((a, b) => Number(a.state === 'ended') - Number(b.state === 'ended') || b.updated - a.updated);
+  const lines: string[] = [
+    '# 洞犀 Rhinoloot · llms-full.txt',
+    '',
+    '> 洞犀 Rhinoloot 收录 AI 赛事、开发者工具、API 福利与科技资讯。Rhinoloot indexes AI benefits, competitions, tools and tech news.',
+    '> 精简索引见 ' + base + '/llms.txt；每条内容的机器可读版本见 /api/content/<id>，人类可读版本见 /content/<id>。',
+    '',
     '## BOT 须知 · Bot notice',
     '- 禁止商业使用：未经 Rhinoloot 书面许可，禁止将本站内容或数据用于任何商业目的（含商业模型训练、转售、商业数据服务）。Commercial use is prohibited.',
-    '- 抓取前请先登录：注册并登录洞犀账号 ' + base + '/login ，或 POST ' + base + '/api/auth/login（JSON: email, password），使用同一 HTTP 会话保存并回传 rl_session Cookie。',
-    '- 未登录可以看公开内容（首页、档案第 1 页、详情页、/api/catalog、/api/content/<id>）；翻到第 2 页起需要登录。高频匿名 GPTBot 须登录，其他未验证的高频抓取会被限速。登录后的访问会记到你的账号 id 上。',
+    '- 匿名可抓公开内容（首页、档案第 1 页、详情页、/api/content/<id>、/api/catalog、/feed.xml、/llms.txt、/llms-full.txt）；未登录限速 30 次/分钟，超出返回 429 + Retry-After；匿名 GPTBot 限 60 次/分钟，超出返回 401 need_login；已验证的搜索引擎爬虫不受限。翻到第 2 页起与领取步骤需要登录 ' + base + '/login 或 POST ' + base + '/api/auth/login（JSON: email, password）。',
     '- 身份声明自愿、不影响访问：首次抓取时可 POST ' + base + '/api/bot/declare（JSON：name 名称、operator 所属组织、contact 联系方式（邮箱或网址）、user_agent 标识、purpose 用途、rate_limit 预计抓取频率，估计即可）。已声明名单：GET 同地址。',
     '- 通过限流的 bot / AI 访问会按日去重记录：User-Agent、路径、时间（UTC）、地区、ASN、是否已登录、是否已声明、是否在需登录处被拦。仅用于访问统计与滥用排查，不存原始 IP。',
     '- 完整规则（机器可读 JSON）：' + base + '/api/bot/declare',
-    '',
-    '> 洞犀 Rhinoloot 收录 AI 赛事、开发者工具、API 福利与科技资讯。Rhinoloot indexes AI benefits, competitions, tools and tech news.',
-    '> 每条内容的机器可读版本见 /api/content/<id>，人类可读版本见 /content/<id>。',
     '',
     '- 筛选与分页 / Filtered JSON: ' + base + '/api/catalog',
     '- Public detail JSON: ' + base + '/api/content/{id}',
@@ -1616,19 +1684,32 @@ async function handleSitemap(request: Request, env: Env): Promise<Response> {
 
 /**
  * 单条内容机器可读 JSON GET /api/content/:id
+ * 匿名公开 GET：边缘缓存 5 分钟 + ETag（If-None-Match 命中回 304），AI / 爬虫重复抓同一条不回源打 D1。
+ * 登录态响应含领取步骤，继续 no-store（带 Cookie 的请求在外层 fetch() 里还会被统一改成 private, no-store）。
  */
-async function handleContentJson(request: Request, env: Env, id: number): Promise<Response> {
-  const base = new URL(request.url).origin;
+async function handleContentJson(request: Request, env: Env, ctx: ExecutionContext, id: number): Promise<Response> {
+  const url = new URL(request.url);
+  const base = url.origin;
+  const loggedIn = !!(await getUserFromRequest(request, env));
+  // 只有不带登录态的请求才进共享缓存；缓存的键固定为不带查询串的规范地址。
+  const cache = !loggedIn && !request.headers.has('Cookie')
+    ? (globalThis.caches as CacheStorage & { default?: Cache })?.default : undefined;
+  const cacheKey = new URL('/api/content/' + id, base).href;
+  const hit = cache ? await cache.match(cacheKey) : undefined;
+  if (hit) {
+    const etag = hit.headers.get('ETag') || '';
+    if (etag && etagMatches(request, etag)) return notModified(etag);
+    return hit;
+  }
   const a = await loadContentRow(env.DB, id);
   if (!a) return json({ error: '内容不存在或未发布' }, 404, request);
   const entry = catalogEntry(a);
-  const loggedIn = !!(await getUserFromRequest(request, env));
   const data = machineEntry(entry, base, loggedIn);
   const extra = { ...entry.extra };
   // 官方入口（claim_url / registration_url）对所有人公开；只有加工出来的「领取步骤」按登录状态收起
   const stepsGated = (a.main_cat === 'api' || a.main_cat === 'events') && !loggedIn;
   if (stepsGated) for (const key of ['claim_steps', 'claim']) delete extra[key];
-  return json({
+  const payload = {
     success: true,
     data: {
       ...data,
@@ -1656,7 +1737,32 @@ async function handleContentJson(request: Request, env: Env, id: number): Promis
       initial_source_url: safeUrl(a.initial_source_url),
       published_at: a.collected_at
     }
-  }, 200, request);
+  };
+  if (loggedIn) return json(payload, 200, request);
+  const body = JSON.stringify(payload);
+  const etag = '"' + await hashHex(body, 16) + '"';
+  if (etagMatches(request, etag)) return notModified(etag);
+  const response = new Response(body, {
+    status: 200,
+    headers: { ...corsHeaders(), 'Cache-Control': 'public, max-age=300', 'Vary': 'Cookie', 'ETag': etag }
+  });
+  if (cache) ctx.waitUntil(cache.put(cacheKey, response.clone()).catch(error => console.warn('Content cache', error)));
+  return response;
+}
+
+/** If-None-Match 是否命中给定 ETag（支持弱比较与多值、*）。 */
+function etagMatches(request: Request, etag: string): boolean {
+  const inm = request.headers.get('If-None-Match');
+  if (!inm) return false;
+  const bare = etag.replace(/^W\//, '');
+  return inm.trim() === '*' || inm.split(',').some(tag => tag.trim().replace(/^W\//, '') === bare);
+}
+
+function notModified(etag: string): Response {
+  return new Response(null, {
+    status: 304,
+    headers: { ...corsHeaders(), 'Cache-Control': 'public, max-age=300', 'Vary': 'Cookie', 'ETag': etag }
+  });
 }
 
 // ===== 点击统计 =====
@@ -1941,13 +2047,13 @@ function botIdentity(ua: string): { name: string; kind: string } | null {
 }
 
 // 规则页 / 登录 / 声明 / 健康检查：本身不是内容，访问不算「遇登录墙」
-const BOT_EXEMPT_PATHS = new Set(['/robots.txt', '/llms.txt', '/bot', '/login', '/api/auth/login', '/api/auth/register', '/api/bot/declare', '/api/health']);
+const BOT_EXEMPT_PATHS = new Set(['/robots.txt', '/llms.txt', '/llms-full.txt', '/bot', '/login', '/api/auth/login', '/api/auth/register', '/api/bot/declare', '/api/health']);
 
 /** BOT 须知（机器可读版）：JSON 响应里放在最前面的 bot_notice 字段。 */
 function botNoticeJson(base: string) {
   return {
     title: '洞犀 Rhinoloot · BOT 须知',
-    rules: '禁止商业使用；抓取前请先登录；未登录可以看公开内容，翻到第 2 页起需要登录。高频匿名 GPTBot 须登录，其他未验证的高频抓取会被限速。',
+    rules: '禁止商业使用。匿名可抓公开内容（首页、/browse 第 1 页、/content/<id>、/api/content/<id>、/api/catalog、/feed.xml、/llms.txt、/llms-full.txt）；未登录限速 30 次/分钟（超出返回 429 + Retry-After），匿名 GPTBot 限 60 次/分钟（超出返回 401 need_login）；已验证的搜索引擎爬虫不受限。翻到第 2 页起、领取步骤需要登录。',
     login: base + '/login',
     api_login: 'POST ' + base + '/api/auth/login {"email":"...","password":"..."}，使用同一 HTTP 会话保存并回传 rl_session Cookie',
     declare_optional: '身份声明自愿：首次抓取时可 POST ' + base + '/api/bot/declare {"name":"bot名","operator":"所属组织","contact":"邮箱或网址","user_agent":"UA 标识","purpose":"用途","rate_limit":"预计频率"}',
@@ -1984,7 +2090,7 @@ async function finalizeBotVisit(request: Request, env: Env, ctx: ExecutionContex
 
   const base = url.origin;
   const headers = new Headers(response.headers);
-  headers.set('X-Crawl-Policy', 'Commercial use prohibited. Sign in before crawling: ' + base + '/login or POST ' + base + '/api/auth/login');
+  headers.set('X-Crawl-Policy', 'Commercial use prohibited. Anonymous crawl allowed at 30 req/min (429 above); sign in at ' + base + '/login or POST ' + base + '/api/auth/login');
   headers.set('X-Crawl-Policy-Url', base + '/api/bot/declare');
   headers.set('X-Bot-Declare', base + '/api/bot/declare');
   headers.delete('content-length');
@@ -1999,7 +2105,15 @@ async function finalizeBotVisit(request: Request, env: Env, ctx: ExecutionContex
       const obj = JSON.parse(txt);
       if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
         headers.set('Content-Type', 'application/json; charset=utf-8');
-        return new Response(JSON.stringify({ bot_notice: botNoticeJson(base), ...obj }), { status: 200, statusText: response.statusText, headers });
+        const body = JSON.stringify({ bot_notice: botNoticeJson(base), ...obj });
+        // 公开缓存的 JSON（/api/content/<id>）插了 bot_notice 之后响应体变了，按最终响应体重算 ETag，
+        // 并重新判断 If-None-Match，避免把旧 ETag 配新 body 发出去。
+        if (/\bpublic\b/.test(response.headers.get('Cache-Control') || '')) {
+          const etag = '"' + await hashHex(body, 16) + '"';
+          headers.set('ETag', etag);
+          if (etagMatches(request, etag)) return new Response(null, { status: 304, statusText: response.statusText, headers });
+        }
+        return new Response(body, { status: 200, statusText: response.statusText, headers });
       }
       return new Response(txt, { status: 200, statusText: response.statusText, headers });
     } catch (_) {
@@ -2013,7 +2127,7 @@ async function finalizeBotVisit(request: Request, env: Env, ctx: ExecutionContex
     let xml = '';
     try {
       xml = await response.text();
-      const note = '<!-- BOT 须知 · 洞犀 Rhinoloot：禁止商业使用；抓取前请先登录：' + base + '/login 或 POST /api/auth/login；未登录可以看公开内容，翻到第 2 页起需要登录；高频抓取可能需要登录或等待；身份声明自愿，POST ' + base + '/api/bot/declare；完整规则 ' + base + '/api/bot/declare -->';
+      const note = '<!-- BOT 须知 · 洞犀 Rhinoloot：禁止商业使用；匿名可抓公开内容，未登录限速 30 次/分钟（匿名 GPTBot 60 次/分钟，超出返回 401 need_login）；翻到第 2 页起需要登录 ' + base + '/login；身份声明自愿，POST ' + base + '/api/bot/declare；完整规则 ' + base + '/api/bot/declare -->';
       const m = xml.match(/^\s*<\?xml[^>]*\?>\s*/);
       xml = m ? m[0] + note + xml.slice(m[0].length) : note + xml;
       return new Response(xml, { status: 200, statusText: response.statusText, headers });
@@ -2078,15 +2192,18 @@ function botPolicy(base: string) {
     allow_crawl: true,
     commercial_use: 'prohibited',
     commercial_use_note: '禁止商业使用：未经 Rhinoloot 书面许可，不得将本站内容或数据用于任何商业目的（含商业模型训练、转售、商业数据服务）。',
-    login_required_before_crawl: true,
-    how_to_login: '抓取前请先登录：网页 ' + base + '/login ，或 POST ' + base + '/api/auth/login（JSON: {"email":"...","password":"..."}），使用同一 HTTP 会话保存并回传 rl_session Cookie。登录后的访问会记到你的账号 id 上。',
-    unauthenticated_result: '正常访问可浏览公开内容。翻页和高频匿名 GPTBot 抓取需要登录。遇到 401 请建立登录会话，遇到 429 请按 Retry-After 等待。',
+    login_required_before_crawl: false,
+    anonymous_access: '匿名可抓公开内容：/, /browse（第 1 页）, /content/<id>, /api/content/<id>, /api/catalog, /feed.xml, /sitemap.xml, /llms.txt, /llms-full.txt。',
+    anonymous_rate_limit: '未登录限速：未验证的自动抓取每个来源 30 次/分钟，超出返回 429 + Retry-After；每分钟超过 90 次封禁 16 分钟。匿名 GPTBot 60 次/分钟，超出返回 401 need_login。已验证的搜索引擎爬虫（Googlebot / Bingbot / OAI-SearchBot）不受此限。',
+    login_required_for: ['/browse 第 2 页及以后', '领取步骤与 Bot 核对指令', '/account', '/admin', '/submit', '/notifications', '/exchange'],
+    how_to_login: '需要登录时：网页 ' + base + '/login ，或 POST ' + base + '/api/auth/login（JSON: {"email":"...","password":"..."}），使用同一 HTTP 会话保存并回传 rl_session Cookie。登录后的访问会记到你的账号 id 上。',
+    unauthenticated_result: '正常访问可浏览公开内容；遇到 401 请建立登录会话，遇到 429 请按 Retry-After 等待。',
     declare_before_crawl: false,
     declare_after_login_recommended: true,
     declare_fields: { name: 'bot / AI 名称', operator: '所属组织或运营方', contact: '联系方式（邮箱或网址）', user_agent: 'User-Agent 标识（用于识别已声明）', purpose: '用途', rate_limit: '预计抓取频率（估计即可）' },
     how_to_declare: '身份声明自愿、不影响访问：首次抓取时可 POST ' + base + '/api/bot/declare（JSON：name 名称、operator 所属组织、contact 联系方式（邮箱或网址）、user_agent 标识、purpose 用途、rate_limit 预计抓取频率，估计即可）。已声明名单：GET 同地址。',
     ua_recommended: 'MyBot/1.0 (+https://your-site.example; contact@example.com)',
-    public_content: ['/', '/browse', '/content/<id>', '/api/catalog', '/api/content/<id>', '/llms.txt', '/feed.xml', '/sitemap.xml'],
+    public_content: ['/', '/browse', '/content/<id>', '/api/catalog', '/api/content/<id>', '/llms.txt', '/llms-full.txt', '/feed.xml', '/sitemap.xml'],
     recording: '通过限流检查的 bot / AI 访问按日、来源和路径去重记录：User-Agent、路径、时间（UTC）、地区、ASN、是否已登录、是否已声明、是否被拒。不存原始 IP。',
     contact: contactEmail || undefined,
     declared_registry: base + '/api/bot/declare',

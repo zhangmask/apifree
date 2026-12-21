@@ -12,8 +12,8 @@ for (const file of ['add_analytics_20261219','add_click_content_region_20261219'
 }
 sql.exec(readFileSync(new URL('../schema.sql', import.meta.url),'utf8'));
 sql.exec(`INSERT INTO users(id,username,email,is_admin,admin_level) VALUES(1,'test','test@example.org',1,1);
-  INSERT INTO activities(id,title,source,source_url,platform,category,description,benefit_type,collected_at)
-    VALUES (10,'Demo','official','https://example.org','demo','api','demo','credit',datetime('now'));
+  INSERT INTO activities(id,title,source,source_url,platform,category,description,benefit_type,collected_at,status,main_cat,sub_cat)
+    VALUES (10,'Demo','official','https://example.org','demo','api','demo','credit',datetime('now'),'approved','api','long');
   INSERT INTO analytics_pv(visitor,path,ts) VALUES
   ('returning','/',datetime('now','-3 days')),('returning','/',datetime('now','-2 days'));`);
 let catalogReads = 0;
@@ -67,11 +67,38 @@ assert.equal(g.sources.find(x=>x.name==='github / awesome').converted,1);
 assert.deepEqual(g.searches,[{name:'missing',n:1,converted:1}]);
 assert(!/secret|person|access_token/.test(JSON.stringify(report)));
 assert.equal((await request(admin)).status,401);
-for (const path of ['/','/browse?kind=api&q=GPU','/sitemap.xml','/feed.xml','/llms.txt']) {
+for (const path of ['/','/browse?kind=api&q=GPU','/sitemap.xml','/feed.xml','/llms-full.txt']) {
   const r=await request(path);
   assert.equal(r.status,200,path);
   assert((await r.text()).includes('/content/10'),path);
 }
+// llms.txt 是精简索引（<5 KB，指向 llms-full.txt），不再逐条铺开
+const llms = await request('/llms.txt');
+const llmsText = await llms.text();
+assert.equal(llms.status,200);
+assert(llmsText.length < 5000,'llms.txt size '+llmsText.length);
+assert(llmsText.includes('/llms-full.txt'));
+assert(!llmsText.includes('/content/10'));
+// 匿名 /api/content/<id> 公开缓存 5 分钟 + ETag；命中 If-None-Match 回 304；登录态仍 no-store
+const anon = await request('/api/content/10');
+assert.equal(anon.status,200);
+assert.match(anon.headers.get('cache-control'),/public, max-age=300/);
+const etag = anon.headers.get('etag');
+assert(etag);
+assert.equal((await request('/api/content/10',{headers:{'If-None-Match':etag}})).status,304);
+const signed = await request('/api/content/10',{headers:auth});
+assert.match(signed.headers.get('cache-control'),/no-store/);
+assert.equal(signed.headers.get('etag'),null);
+// 参数组合爬虫陷阱、登录墙路径写进 robots.txt，口径和实际限速一致
+const robots = await (await request('/robots.txt')).text();
+for (const rule of ['Disallow: /bot?','Disallow: /feed.xml?','Disallow: /api/catalog?','Disallow: /browse?*state=','Disallow: /browse?*page=','Disallow: /admin','/llms-full.txt']) assert(robots.includes(rule),rule);
+assert(!robots.includes('抓取前请先登录'));
+assert(/30 次\/分钟/.test(robots));
+// 结构化数据按类型给：api 条目是 SoftwareApplication + Offer，不再是 Article
+const detailHtml = await (await request('/content/10')).text();
+assert(detailHtml.includes('"@type":"SoftwareApplication"'));
+assert(detailHtml.includes('"@type":"Offer"'));
+assert(!detailHtml.includes('"@type":"Article"'));
 assert.equal(catalogReads,1);
 sql.prepare('INSERT INTO quota_usage VALUES(1,?,95000,0,0,1,1,1,1,1)').run(Date.now());
 assert.equal((await (await request('/api/admin/quota',{headers:auth})).json()).level,95);
