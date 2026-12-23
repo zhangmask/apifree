@@ -68,12 +68,14 @@ export default {
     const path = new URL(request.url).pathname;
     const crossSite = crossOriginWrite(request);
     let source: string | undefined;
+    let searchCrawler = false;
     const skip = skipBehavior(path);
     if (path.startsWith('/api/auth/') || !skip) cleanupSecurity(env,ctx);
     if (request.method !== 'OPTIONS' && !crossSite && (!skip || path === '/login')) {
       const ua = request.headers.get('User-Agent') || '';
       const gpt = /\bGPTBot\b/i.test(ua);
       const verified = !gpt && await verifySearch(request);
+      if (verified) searchCrawler = true;
       if (!verified && (gpt || (path !== '/login' && (!ua || botIdentity(ua))))) {
         try {
           const denied = await limitCrawler(request, env, path, gpt);
@@ -102,7 +104,7 @@ export default {
     const level = metered ? (await quota(env.DB)).level : 0;
     const response = crossSite
       ? json({ error: '禁止跨站写入' }, 403)
-      : await handleRequest(request, env, ctx, level);
+      : await handleRequest(request, env, ctx, level, searchCrawler);
     if (source && [401,403,404].includes(response.status)) {
       ctx.waitUntil(observeBehavior(request,env,path,response.status,source)
         .catch(() => console.warn('Behavior event unavailable')));
@@ -123,7 +125,7 @@ export default {
   }
 };
 
-async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, level: number): Promise<Response> {
+async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, level: number, searchCrawler = false): Promise<Response> {
     function page(html: string, status = 200) {
       if (level >= 85) html = html.replace('<head>', '<head><meta name="metrics-mode" content="' +
         (level === 95 ? 'feedback' : 'clicks') + '">');
@@ -159,7 +161,10 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
 
       // ===== 浏览门禁：第 1 页免费，翻页才要账号 =====
       // 高频抓取已在入口处处理，以下是普通页面的登录要求。
-      if (needsSignIn(url)) {
+      // 已验证的搜索引擎爬虫（IP 反查 / CF 已验证）放行 /browse 第 2 页起：这些分页是公开列表，
+      // 只是页面上 noindex,follow（不收录分页本身，只用于沿分页发现条目）；拦住它们只会换来一串 302 → /login。
+      // 其余登录墙路径（/admin、/account 等）对爬虫照旧关闭，robots.txt 里也已 Disallow。
+      if (needsSignIn(url) && !(searchCrawler && isPagedBrowse(url))) {
         const viewer = await getUserFromRequest(request, env);
         if (viewer && (path === '/admin' || path === '/admin/') && !viewer.is_admin) {
           return new Response('仅管理员可访问 / Administrators only', { status: 403 });
@@ -236,34 +241,32 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
       // 搜索引擎 / AI 爬虫：robots.txt
       if (path === '/robots.txt') {
         const base = new URL(request.url).origin;
+        // 参数组合陷阱：同一批内容被拼成大量 URL，抓了不收录、纯消耗抓取配额
+        const trapRules = [
+          '/bot?', '/feed.xml?', '/api/catalog?',
+          '/browse?*state=', '/browse?*sort=', '/browse?*within=', '/browse?*from=', '/browse?*to=', '/browse?*date=',
+          '/browse?*sub=', '/browse?*region=', '/browse?*min=', '/browse?*max=', '/browse?*currency=',
+        ];
+        // 需要登录的页面
+        const lockedRules = ['/admin', '/account', '/notifications', '/submit', '/exchange', '/api/auth/'];
+        const ruleLines = (paths: string[], allow: string[] = []) => ['Allow: /', ...allow, ...paths.map(p => 'Disallow: ' + p)].join('\n');
+        // 已验证的搜索爬虫单独成组：放行公开分页 /browse?*page=（页面本身仍是 noindex,follow，只用于沿分页发现条目）。
+        // robots 规范里命中专属组的爬虫不再读 * 组，所以陷阱与登录墙规则在专属组里必须写全。
+        const searchBots = ['Googlebot', 'GoogleOther', 'Google-InspectionTool', 'bingbot', 'OAI-SearchBot'];
+        const searchBotGroup = ruleLines([...trapRules, ...lockedRules], ['Allow: /browse?*page=']);
         return new Response(
           '# 洞犀 Rhinoloot 抓取规则：\n' +
           '# 1) 禁止商业使用：未经书面许可，禁止将本站内容或数据用于任何商业目的（含商业模型训练、转售、商业数据服务）。\n' +
           '# 2) 匿名可抓公开内容：/、/browse（第 1 页）、/content/<id>、/api/content/<id>、/api/catalog、/feed.xml、/sitemap.xml、/llms.txt、/llms-full.txt。\n' +
           '#    翻到第 2 页及以后、领取步骤与 /account 等需要登录：' + base + '/login 或 POST ' + base + '/api/auth/login。\n' +
+          '#    已通过 IP 反查验证的搜索引擎爬虫（见下方专属组）可抓 /browse 第 2 页起的公开分页：页面照常返回，但标 noindex,follow，不收录分页本身。\n' +
           '# 3) 未登录限速：未验证的自动抓取每个来源 30 次/分钟，超出返回 429 + Retry-After；每分钟超过 90 次封禁 16 分钟。匿名 GPTBot 60 次/分钟，超出返回 401 need_login。已通过 IP 反查验证的搜索引擎爬虫（Googlebot / Bingbot / OAI-SearchBot）不受此限。\n' +
           '# 4) 身份声明自愿，不影响访问：首次抓取时可 POST ' + base + '/api/bot/declare（JSON：name 名称、operator 所属组织、contact 联系方式、user_agent、purpose 用途、rate_limit 预计抓取频率），告诉我们你是谁、哪个组织、大概多久来一次。已声明名单：GET 同地址。\n' +
           '# 5) 通过限流的 bot / AI 访问会按日去重记录：User-Agent、路径、时间、地区、是否已登录、是否已声明、是否在需登录处被拦。\n' +
-          '# 6) 筛选参数组合（标签、状态、排序、日期、页码等）不产生独立内容，已禁止抓取。\n\n' +
-          'User-agent: *\nAllow: /\n\n' +
-          '# 参数组合陷阱：同一批内容被拼成大量 URL，抓了不收录、纯消耗抓取配额\n' +
-          'Disallow: /bot?\n' +
-          'Disallow: /feed.xml?\n' +
-          'Disallow: /api/catalog?\n' +
-          'Disallow: /browse?*state=\n' +
-          'Disallow: /browse?*sort=\n' +
-          'Disallow: /browse?*within=\n' +
-          'Disallow: /browse?*from=\n' +
-          'Disallow: /browse?*to=\n' +
-          'Disallow: /browse?*date=\n' +
-          'Disallow: /browse?*page=\n' +
-          'Disallow: /browse?*sub=\n' +
-          'Disallow: /browse?*region=\n' +
-          'Disallow: /browse?*min=\n' +
-          'Disallow: /browse?*max=\n' +
-          'Disallow: /browse?*currency=\n\n' +
-          '# 需要登录的页面\n' +
-          'Disallow: /admin\nDisallow: /account\nDisallow: /notifications\nDisallow: /submit\nDisallow: /exchange\nDisallow: /api/auth/\n\n' +
+          '# 6) 筛选参数组合（状态、排序、日期、范围、币种等）不产生独立内容，已禁止抓取；公开分页 page= 只对已验证搜索爬虫放行（见下方专属组）。\n\n' +
+          'User-agent: *\n' + ruleLines([...trapRules, '/browse?*page=', ...lockedRules]) + '\n\n' +
+          '# 已验证的搜索爬虫：规则同 * 组，只是多放行 /browse?*page=\n' +
+          searchBots.map(ua => `User-agent: ${ua}\n${searchBotGroup}`).join('\n\n') + '\n\n' +
           'Sitemap: ' + base + '/sitemap.xml\n\n' +
           '# AI/LLM 索引入口：' + base + '/llms.txt （精简索引）· ' + base + '/llms-full.txt （全量目录）\n' +
           '# 单条内容 JSON：' + base + '/api/content/<id>\n',
@@ -2378,14 +2381,18 @@ function htmlPage(html: string, status = 200) {
  * 个人中心、投稿、后台这类「做事」的页面一律要登录；/bot 是给访客用的「让 AI 帮你找机会」页，公开可读。
   * 机器接口与静态资源不在其内。
  */
+/** /browse 的第 2 页及以后（公开列表分页，匿名访问要登录；已验证搜索爬虫放行） */
+function isPagedBrowse(url: URL): boolean {
+  if (url.pathname !== '/browse') return false;
+  const page = Number(url.searchParams.get('page') || '1');
+  return Number.isFinite(page) && page > 1;
+}
+
 function needsSignIn(url: URL): boolean {
   const path = url.pathname;
   if (path === '/' || path === '/index.html') return false;
   if (path === '/bot' || path === '/bot/') return false;
-  if (path === '/browse') {
-    const page = Number(url.searchParams.get('page') || '1');
-    return Number.isFinite(page) && page > 1;
-  }
+  if (path === '/browse') return isPagedBrowse(url);
   if (path.startsWith('/content/')) return false;
   return path === '/submit' || path === '/submit/'
     || path === '/admin' || path === '/admin/'

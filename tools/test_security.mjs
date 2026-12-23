@@ -342,6 +342,18 @@ try {
   assert.equal((await call('/api/content/10',user)).headers.get('etag'),null);
   assert.equal((await call('/browse?page=2')).status,302);
   assert.equal((await call('/browse?page=2',user)).status,200);
+  // 已验证搜索爬虫：/browse 第 2 页起放行（200，页面仍是 noindex,follow），匿名与未验证 UA 照旧 302
+  const googleVerified = {botManagement:{verifiedBot:true}};
+  const pagedBot = await call('/browse?page=2','',undefined,{'User-Agent':'Googlebot'},env,googleVerified);
+  assert.equal(pagedBot.status,200);
+  assert.match(await pagedBot.text(),/<meta name="robots" content="noindex,follow">/);
+  assert.equal((await call('/browse?kind=api&page=2','',undefined,{'User-Agent':'bingbot'},env,googleVerified)).status,200);
+  assert.equal((await call('/browse?page=2','',undefined,{'User-Agent':'OAI-SearchBot'},env,googleVerified)).status,200);
+  // GPTBot 不算已验证搜索爬虫（即使 CF 标了 verifiedBot），照旧走登录墙
+  assert.equal((await call('/browse?page=2','',undefined,{'User-Agent':'GPTBot'},env,googleVerified)).status,302);
+  // 其余登录墙路径对已验证爬虫不开放
+  assert.equal((await call('/account','',undefined,{'User-Agent':'Googlebot'},env,googleVerified)).status,302);
+  assert.equal((await call('/admin','',undefined,{'User-Agent':'Googlebot'},env,googleVerified)).status,302);
   assert.equal((await call('/sitemap.xml')).status,200);
   assert.equal((await call('/robots.txt')).status,200);
   assert.equal((await call('/api/content/10','',undefined,{'User-Agent':'Googlebot'},env,{botManagement:{verifiedBot:true}})).status,200);
