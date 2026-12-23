@@ -1814,14 +1814,37 @@ function metricsClip(value: unknown, max: number): string | null {
   return typeof value === 'string' ? value.slice(0, max) : null;
 }
 
+/** 从 User-Agent 粗分类设备 / 系统 / 浏览器（只用于统计，不落原始 UA） */
+function deviceInfo(ua: string): { device: string; os: string; browser: string } {
+  const u = ua || '';
+  const device = /iPad|Tablet|PlayBook|Silk|Android(?!.*Mobile)/i.test(u) ? 'tablet'
+    : /Mobi|iPhone|iPod|Android|Windows Phone|HarmonyOS|OpenHarmony|Mobile/i.test(u) ? 'mobile'
+    : /Windows NT|Macintosh|X11|CrOS|Linux/i.test(u) ? 'desktop' : 'other';
+  const os = /HarmonyOS|OpenHarmony/i.test(u) ? 'HarmonyOS'
+    : /iPhone|iPad|iPod/i.test(u) ? 'iOS'
+    : /Android/i.test(u) ? 'Android'
+    : /Windows NT|Windows Phone/i.test(u) ? 'Windows'
+    : /Macintosh|Mac OS X/i.test(u) ? 'macOS'
+    : /CrOS/i.test(u) ? 'ChromeOS'
+    : /Linux|X11/i.test(u) ? 'Linux' : 'other';
+  const browser = /MicroMessenger/i.test(u) ? 'WeChat'
+    : /QQBrowser|MQQBrowser/i.test(u) ? 'QQ'
+    : /Edg\//i.test(u) ? 'Edge'
+    : /OPR\//i.test(u) ? 'Opera'
+    : /Firefox\//i.test(u) ? 'Firefox'
+    : /Chrome\//i.test(u) ? 'Chrome'
+    : /Safari\//i.test(u) ? 'Safari' : 'other';
+  return { device, os, browser };
+}
+
 async function handleMetrics(request: Request, env: Env, url: URL, level: number): Promise<Response> {
   let payload: any = null;
   try { payload = await request.json(); } catch { payload = null; }
   if (!payload || typeof payload !== 'object') return json({ error: '参数错误' }, 400, request);
-  const event = payload.event === 'click' ? 'click' : payload.event === 'pv' ? 'pv' : '';
+  const event = payload.event === 'click' ? 'click' : payload.event === 'pv' ? 'pv' : payload.event === 'exit' ? 'exit' : '';
   if (!event) return json({ error: '参数错误' }, 400, request);
 
-  if ((level >= 85 && event === 'pv') || (level >= 95 && !['success','invalid'].includes(payload.target))) {
+  if ((level >= 85 && (event === 'pv' || event === 'exit')) || (level >= 95 && event === 'click' && !['success','invalid'].includes(payload.target))) {
     return json({ success:true, counted:false },200,request);
   }
   const pagePath = metricPath(payload.path, payload.empty === true);
@@ -1850,6 +1873,8 @@ async function handleMetrics(request: Request, env: Env, url: URL, level: number
   const user = await getUserFromRequest(request, env).catch(() => null);
 
   if (user?.is_admin || user?.admin_level) return json({ success: true, counted: false, excluded: true }, 200, request);
+  const dev = deviceInfo(ua);
+  const viewType = payload.view_type === 'filter' ? 'filter' : 'load';
   try {
     if (event === 'pv') {
       // 来源：只留外部主机名；站内跳转不算
@@ -1861,9 +1886,18 @@ async function handleMetrics(request: Request, env: Env, url: URL, level: number
         } catch { referer = null; }
       }
       await env.DB.prepare(
-        `INSERT INTO analytics_pv (path, referer, country, region, city, colo, locale, visitor, user_id, is_bot)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).bind(pagePath, referer, country, region, city, colo, locale, visitor, user?.id ?? null, isBot).run();
+        `INSERT INTO analytics_pv (path, referer, country, region, city, colo, locale, visitor, user_id, is_bot, device, os, browser, view_type)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(pagePath, referer, country, region, city, colo, locale, visitor, user?.id ?? null, isBot, dev.device, dev.os, dev.browser, viewType).run();
+    } else if (event === 'exit') {
+      // 页面停留段：停留毫秒 + 最大滚动百分比（页面隐藏 / 离开时回传）
+      const dwell = Math.max(0, Math.min(21600000, Math.round(Number(payload.dwell_ms) || 0)));
+      const scroll = Math.max(0, Math.min(100, Math.round(Number(payload.scroll) || 0)));
+      const itemId = Number(pagePath.match(/^\/content\/(\d+)\/?(?:\?|$)/)?.[1]) || null;
+      await env.DB.prepare(
+        `INSERT INTO analytics_engagement (path, dwell_ms, scroll, visitor, user_id, locale, country, region, city, device, os, browser, is_bot, content_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(pagePath, dwell, scroll, visitor, user?.id ?? null, locale, country, region, city, dev.device, dev.os, dev.browser, isBot, itemId).run();
     } else {
       const target = METRICS_CLICK_TARGETS.has(payload.target) ? payload.target : 'link';
       const dest = safeUrl(payload.href);
@@ -1912,7 +1946,8 @@ async function handleAdminAnalytics(request: Request, env: Env, url: URL) {
   if (cached && cached.until > Date.now()) return json(cached.report);
 
   try {
-    const [growth, totalPv, totalClicks, todayPv, todayClicks, dailyPv, dailyClicks, pages, countries, clicks, referers, contentAgg, contentRegions] = await Promise.all([
+    const [growth, totalPv, totalClicks, todayPv, todayClicks, dailyPv, dailyClicks, pages, countries, clicks, referers, contentAgg, contentRegions,
+      newByDay, hourlyRows, localeRows, deviceRows, browserRows, engageAgg, engagePages, sessionAgg] = await Promise.all([
       growthReport(env.DB, days),
       env.DB.prepare(`SELECT COUNT(*) AS pv, COUNT(DISTINCT visitor) AS uv FROM analytics_pv WHERE is_bot = 0 AND ts >= ${SINCE}`).bind(offsetDays).first<any>(),
       env.DB.prepare(`SELECT COUNT(*) AS clicks, COUNT(DISTINCT visitor) AS uv FROM analytics_clicks WHERE is_bot = 0 AND ts >= ${SINCE}`).bind(offsetDays).first<any>(),
@@ -1932,6 +1967,31 @@ async function handleAdminAnalytics(request: Request, env: Env, url: URL) {
         FROM ${attributedClicks}
         WHERE is_bot = 0 AND content_id IS NOT NULL AND ts >= ${SINCE}
         GROUP BY content_id, country, region, city ORDER BY n DESC`).bind(offsetDays).all(),
+      // 新客 vs 回访：按该访客在 analytics_pv 里首次出现的北京日期判定新客
+      env.DB.prepare(`WITH firsts AS (
+          SELECT visitor, date(min(ts),'+8 hours') AS fd FROM analytics_pv WHERE is_bot = 0 GROUP BY visitor
+        )
+        SELECT fd AS day, COUNT(*) AS new_uv FROM firsts WHERE fd >= date('now','+8 hours','-' || ? || ' days') GROUP BY fd`).bind(offsetDays).all(),
+      env.DB.prepare(`SELECT CAST(strftime('%H', ts, '+8 hours') AS INTEGER) AS hour, COUNT(*) AS pv, COUNT(DISTINCT visitor) AS uv FROM analytics_pv WHERE is_bot = 0 AND ts >= ${SINCE} GROUP BY hour`).bind(offsetDays).all(),
+      env.DB.prepare(`SELECT COALESCE(locale,'未知') AS locale, COUNT(*) AS pv, COUNT(DISTINCT visitor) AS uv FROM analytics_pv WHERE is_bot = 0 AND ts >= ${SINCE} GROUP BY locale ORDER BY pv DESC`).bind(offsetDays).all(),
+      env.DB.prepare(`SELECT COALESCE(device,'未知') AS device, COUNT(*) AS pv, COUNT(DISTINCT visitor) AS uv FROM analytics_pv WHERE is_bot = 0 AND ts >= ${SINCE} GROUP BY device ORDER BY pv DESC`).bind(offsetDays).all(),
+      env.DB.prepare(`SELECT COALESCE(browser,'未知') AS browser, COUNT(*) AS pv, COUNT(DISTINCT visitor) AS uv FROM analytics_pv WHERE is_bot = 0 AND ts >= ${SINCE} GROUP BY browser ORDER BY pv DESC`).bind(offsetDays).all(),
+      env.DB.prepare(`SELECT COUNT(*) AS samples, COALESCE(AVG(dwell_ms),0) AS avg_dwell, COALESCE(AVG(scroll),0) AS avg_scroll
+        FROM analytics_engagement WHERE is_bot = 0 AND ts >= ${SINCE}`).bind(offsetDays).first<any>(),
+      env.DB.prepare(`SELECT path, COUNT(*) AS samples, CAST(AVG(dwell_ms) AS INTEGER) AS avg_dwell, CAST(AVG(scroll) AS INTEGER) AS avg_scroll
+        FROM analytics_engagement WHERE is_bot = 0 AND ts >= ${SINCE} GROUP BY path ORDER BY samples DESC LIMIT 20`).bind(offsetDays).all(),
+      // 会话：同一访客相邻两次页面打开（view_type=load）间隔超过 30 分钟算新会话
+      env.DB.prepare(`WITH pv AS (
+          SELECT visitor, ts, LAG(ts) OVER (PARTITION BY visitor ORDER BY ts, id) AS prev
+          FROM analytics_pv WHERE is_bot = 0 AND ts >= ${SINCE} AND COALESCE(view_type,'load') = 'load'
+        ), flagged AS (
+          SELECT visitor, ts, CASE WHEN prev IS NULL OR (strftime('%s', ts) - strftime('%s', prev)) > 1800 THEN 1 ELSE 0 END AS ns FROM pv
+        ), numbered AS (
+          SELECT visitor, SUM(ns) OVER (PARTITION BY visitor ORDER BY ts ROWS UNBOUNDED PRECEDING) AS sid FROM flagged
+        ), sess AS (
+          SELECT visitor, sid, COUNT(*) AS n FROM numbered GROUP BY visitor, sid
+        )
+        SELECT COUNT(*) AS sessions, COALESCE(SUM(CASE WHEN n = 1 THEN 1 ELSE 0 END), 0) AS bounces, COALESCE(SUM(n), 0) AS pvs FROM sess`).bind(offsetDays).first<any>(),
     ]);
 
     // 每个内容的点击地区明细（IP 归属地：国家/省/城市，不存原始 IP）
@@ -1953,11 +2013,30 @@ async function handleAdminAnalytics(request: Request, env: Env, url: URL) {
     const clickByDay: Record<string, number> = {};
     for (const row of (dailyClicks.results || []) as any[]) clickByDay[row.day] = row.clicks;
     const pvByDay = new Map((dailyPv.results as any[]).map(row => [row.day, row]));
+    const newMap = new Map(((newByDay.results || []) as any[]).map(row => [row.day, row.new_uv || 0]));
     const daily = Array.from({length: days}, (_, i) => {
       const day = localDay(Date.now() - (offsetDays - i) * 86400000);
       const row = pvByDay.get(day);
-      return { day, pv: row?.pv || 0, uv: row?.uv || 0, clicks: clickByDay[day] || 0 };
+      const uv = row?.uv || 0;
+      const fresh = Math.min(uv, Number(newMap.get(day) || 0));
+      return { day, pv: row?.pv || 0, uv, new_uv: fresh, returning_uv: Math.max(0, uv - fresh), clicks: clickByDay[day] || 0 };
     });
+    const hourlyMap = new Map(((hourlyRows.results || []) as any[]).map(row => [Number(row.hour), row]));
+    const hourly = Array.from({ length: 24 }, (_, hour) => {
+      const row: any = hourlyMap.get(hour);
+      return { hour, pv: row?.pv || 0, uv: row?.uv || 0 };
+    });
+    const engagement = {
+      sessions: sessionAgg?.sessions || 0,
+      bounces: sessionAgg?.bounces || 0,
+      pvs: sessionAgg?.pvs || 0,
+      bounce_rate: sessionAgg?.sessions ? Math.round(1000 * (sessionAgg.bounces || 0) / sessionAgg.sessions) / 10 : null,
+      pages_per_session: sessionAgg?.sessions ? Math.round(100 * (sessionAgg.pvs || 0) / sessionAgg.sessions) / 100 : null,
+      samples: engageAgg?.samples || 0,
+      avg_dwell_ms: Math.round(engageAgg?.avg_dwell || 0),
+      avg_scroll: Math.round(engageAgg?.avg_scroll || 0),
+      pages: engagePages.results || [],
+    };
 
     const report = {
       success: true,
@@ -1972,6 +2051,11 @@ async function handleAdminAnalytics(request: Request, env: Env, url: URL) {
           clicks: todayClicks?.clicks || 0, clickers: todayClicks?.uv || 0,
         },
         daily,
+        hourly,
+        locales: localeRows.results || [],
+        devices: deviceRows.results || [],
+        browsers: browserRows.results || [],
+        engagement,
         pages: pages.results || [],
         countries: countries.results || [],
         clicks: clicks.results || [],
@@ -2087,7 +2171,7 @@ async function finalizeBotVisit(request: Request, env: Env, ctx: ExecutionContex
   const blocked = loginWall && !BOT_EXEMPT_PATHS.has(path);
 
   if (level < 85) {
-    ctx.waitUntil(recordBotVisit(request, url, env, ua, ident, user?.id ?? null, blocked)
+    ctx.waitUntil(recordBotVisit(request, url, env, ua, ident, user?.id ?? null, blocked, status)
       .catch(() => console.warn('Bot visit logging failed')));
   }
 
@@ -2149,7 +2233,7 @@ async function hashHex(text: string, bytes = 8): Promise<string> {
   return [...new Uint8Array(buf)].slice(0, bytes).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function recordBotVisit(request: Request, url: URL, env: Env, ua: string, ident: { name: string; kind: string }, userId: number | null, blocked: boolean) {
+async function recordBotVisit(request: Request, url: URL, env: Env, ua: string, ident: { name: string; kind: string }, userId: number | null, blocked: boolean, status: number | null = null) {
   const cf: any = (request as any).cf || {};
   const country = metricsClip(cf.country || request.headers.get('cf-ipcountry'), 8);
   const asn = metricsClip(cf.asOrganization, 80);
@@ -2178,9 +2262,9 @@ async function recordBotVisit(request: Request, url: URL, env: Env, ua: string, 
 
   const fullPath = metricPath(url.pathname + url.search).slice(0, 240);
   await env.DB.prepare(
-    `INSERT OR IGNORE INTO bot_visits (day, bot_name, kind, declared, declaration_id, ua, path, method, country, asn, visitor, user_id, blocked)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).bind(day, botName, kind, declared, declarationId, metricsClip(ua, 240), fullPath, request.method, country, asn, visitor, userId, blocked ? 1 : 0).run().catch(() => {});
+    `INSERT OR IGNORE INTO bot_visits (day, bot_name, kind, declared, declaration_id, ua, path, method, country, asn, visitor, user_id, blocked, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(day, botName, kind, declared, declarationId, metricsClip(ua, 240), fullPath, request.method, country, asn, visitor, userId, blocked ? 1 : 0, status ?? null).run().catch(() => {});
 
   if (declared && declarationId && !blocked) {
     await env.DB.prepare(
@@ -2317,7 +2401,7 @@ async function handleAdminBots(request: Request, env: Env, url: URL) {
   const sinceDay = new Date(Date.now() + 8 * 3600 * 1000 - (days - 1) * 86400000).toISOString().slice(0, 10);
 
   try {
-    const [summary, byBot, byPath, recent, declarations] = await Promise.all([
+    const [summary, byBot, byPath, recent, declarations, dailyRows, statusRows] = await Promise.all([
       env.DB.prepare(
         `SELECT COUNT(*) AS visits, COALESCE(SUM(declared), 0) AS declared_visits, COALESCE(SUM(CASE WHEN declared = 0 THEN 1 ELSE 0 END), 0) AS undeclared_visits,
                 COALESCE(SUM(blocked), 0) AS blocked_visits, COALESCE(SUM(CASE WHEN blocked = 0 AND user_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS logged_in_visits,
@@ -2332,13 +2416,31 @@ async function handleAdminBots(request: Request, env: Env, url: URL) {
         `SELECT path, COUNT(*) AS visits, MAX(ts) AS last_seen FROM bot_visits WHERE day >= ? GROUP BY path ORDER BY visits DESC LIMIT 20`
       ).bind(sinceDay).all(),
       env.DB.prepare(
-        `SELECT ts, bot_name, kind, declared, blocked, user_id, path, country, asn FROM bot_visits WHERE day >= ? ORDER BY ts DESC, id DESC LIMIT 30`
+        `SELECT ts, bot_name, kind, declared, blocked, user_id, path, country, asn, status FROM bot_visits WHERE day >= ? ORDER BY ts DESC, id DESC LIMIT 30`
       ).bind(sinceDay).all(),
       env.DB.prepare(
         `SELECT id, name, operator, contact, user_agent, purpose, rate_limit, created_at, updated_at, last_seen_at, hit_count, status
          FROM bot_declarations ORDER BY id DESC LIMIT 50`
       ).all(),
+      env.DB.prepare(
+        `SELECT day, COUNT(*) AS visits, COALESCE(SUM(blocked), 0) AS blocked, COALESCE(SUM(CASE WHEN status >= 400 THEN 1 ELSE 0 END), 0) AS errors
+         FROM bot_visits WHERE day >= ? GROUP BY day ORDER BY day`
+      ).bind(sinceDay).all(),
+      env.DB.prepare(
+        `SELECT status, COUNT(*) AS visits FROM bot_visits WHERE day >= ? GROUP BY status ORDER BY visits DESC`
+      ).bind(sinceDay).all(),
     ]);
+
+    // 连续日期序列（北京时间），没有访问的日期补 0
+    const dailyMap = new Map(((dailyRows.results || []) as any[]).map(row => [String(row.day), row]));
+    const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    const todayStart = Date.parse(today + 'T00:00:00Z');
+    const daily = Array.from({ length: days }, (_, i) => {
+      const day = new Date(todayStart - (days - 1 - i) * 86400000).toISOString().slice(0, 10);
+      const row: any = dailyMap.get(day);
+      return { day, visits: row?.visits || 0, blocked: row?.blocked || 0, errors: row?.errors || 0 };
+    });
+    const statuses = ((statusRows.results || []) as any[]).map(row => ({ status: row.status ?? null, visits: row.visits || 0 }));
 
     const totalVisits = await env.DB.prepare('SELECT COUNT(*) AS n FROM bot_visits').first<{ n: number }>().catch(() => null);
 
@@ -2361,6 +2463,8 @@ async function handleAdminBots(request: Request, env: Env, url: URL) {
         paths: byPath.results || [],
         recent: recent.results || [],
         declarations: declarations.results || [],
+        daily,
+        statuses,
       },
     });
   } catch (error) {

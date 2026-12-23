@@ -182,7 +182,7 @@ const siteScript = String.raw`
     const lang = document.documentElement.lang === 'en' ? 'en' : 'zh';
     const mode = document.querySelector('meta[name="metrics-mode"]')?.content;
     function send(payload) {
-      if (ignore() || mode === 'feedback' || (mode === 'clicks' && payload.event === 'pv')) return;
+      if (ignore() || mode === 'feedback' || (mode === 'clicks' && (payload.event === 'pv' || payload.event === 'exit'))) return;
       const body = JSON.stringify(payload);
       try {
         if (navigator.sendBeacon) {
@@ -194,11 +194,40 @@ const siteScript = String.raw`
       } catch (e) {}
     }
     function pageView(count, initial) {
-      send({ event: 'pv', path: location.pathname + location.search, empty: count === 0,
+      send({ event: 'pv', path: location.pathname + location.search, empty: count === 0, view_type: initial ? 'load' : 'filter',
         referer: initial ? document.referrer : '', visitor: vid, locale: lang });
     }
+    /* 页面停留段：停留时长（可见且活跃的时间）+ 最大滚动深度，页面隐藏 / 离开时回传一条 exit。
+       切回标签页或列表内筛选重渲染后重新计一段，不重复累加。 */
+    let activeSince = document.visibilityState === 'hidden' ? 0 : Date.now();
+    let activeMs = 0, maxScroll = 0, exitSent = false;
+    function readScroll() {
+      try {
+        const doc = document.documentElement;
+        const span = doc.scrollHeight - window.innerHeight;
+        if (span <= 0) { maxScroll = Math.max(maxScroll, 100); return; }
+        maxScroll = Math.max(maxScroll, Math.min(100, Math.round((window.scrollY || doc.scrollTop || 0) * 100 / span)));
+      } catch (e) {}
+    }
+    function resetEngagement() {
+      activeMs = 0; maxScroll = 0; exitSent = false;
+      activeSince = document.visibilityState === 'hidden' ? 0 : Date.now();
+    }
+    function flushExit() {
+      if (exitSent) return;
+      exitSent = true;
+      if (activeSince) { activeMs += Date.now() - activeSince; activeSince = 0; }
+      send({ event: 'exit', path: location.pathname + location.search,
+        dwell_ms: Math.min(activeMs, 21600000), scroll: maxScroll, visitor: vid, locale: lang });
+    }
+    window.addEventListener('scroll', function () { if (maxScroll < 100) readScroll(); }, { passive: true });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') { readScroll(); flushExit(); }
+      else resetEngagement();
+    });
+    window.addEventListener('pagehide', function () { readScroll(); flushExit(); });
     pageView(Number(document.querySelector('meta[name="catalog-count"]')?.content), true);
-    window.addEventListener('rhino:catalog', e => pageView(e.detail.count, false));
+    window.addEventListener('rhino:catalog', e => { pageView(e.detail.count, false); resetEngagement(); });
     const report = document.querySelector('[data-report]');
     if (report) {
       const message = report.querySelector('[role="status"]');

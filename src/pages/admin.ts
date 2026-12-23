@@ -1079,8 +1079,34 @@ export function getAdminPage(): string {
       })));
       html += panel('官网点击与用户反馈 · 各列按访客去重', analyticsTable(['内容', '点出', '自报成功', '待核查'], g.reports.map(x =>
         ['<a href="/content/' + Number(x.content_id) + '" target="_blank" rel="noopener">' + escapeHtml(x.title || '#' + x.content_id) + '</a>', x.official, x.confirmed, x.invalid])));
-      html += panel('每日趋势 · 上线前无记录的日期显示为 0', analyticsTable(['日期', 'PV', 'UV', '点击'], data.daily.slice().reverse().map(function (x) {
-        return [escapeHtml(x.day), x.pv, x.uv, x.clicks];
+      html += panel('每日趋势 · 上线前无记录的日期显示为 0', analyticsTable(['日期', 'PV', 'UV', '新访客', '回访', '点击'], data.daily.slice().reverse().map(function (x) {
+        return [escapeHtml(x.day), x.pv, x.uv, x.new_uv == null ? '—' : x.new_uv, x.returning_uv == null ? '—' : x.returning_uv, x.clicks];
+      })));
+      const eng = data.engagement || {};
+      const secs = function (ms) { ms = Number(ms) || 0; return ms >= 1000 ? (ms / 1000).toFixed(1) + ' 秒' : Math.round(ms) + ' 毫秒'; };
+      html += panel('访客行为 · 会话与停留', analyticsTable(['会话', '页/会话', '跳出率', '平均停留', '平均滚动', '停留样本'], [[
+        eng.sessions == null ? '—' : eng.sessions,
+        eng.pages_per_session == null ? '—' : eng.pages_per_session,
+        eng.bounce_rate == null ? '—' : eng.bounce_rate + '%',
+        eng.samples ? secs(eng.avg_dwell_ms) : '—',
+        eng.samples ? eng.avg_scroll + '%' : '—',
+        eng.samples || 0
+      ]]) + '<small>会话按 30 分钟无操作切分，只算真实打开的页面（不含列表内筛选）；停留 / 滚动由页面隐藏或离开时回传一段，切回标签页重新计一段</small>');
+      html += panel('页面停留 Top 15', analyticsTable(['页面', '样本', '平均停留', '平均滚动'], (eng.pages || []).slice(0, 15).map(function (x) {
+        return ['<a href="' + escapeHtml(x.path) + '" target="_blank" style="color:var(--accent)">' + escapeHtml(x.path) + '</a>', x.samples, secs(x.avg_dwell), (x.avg_scroll || 0) + '%'];
+      })));
+      html += panel('访问时段（北京时间）', analyticsTable(['时段', 'PV', 'UV'], (data.hourly || []).filter(function (x) { return x.pv > 0; }).map(function (x) {
+        const h = String(x.hour).padStart(2, '0');
+        return [h + ':00–' + h + ':59', x.pv, x.uv];
+      })));
+      const devLabel = { mobile: '手机', tablet: '平板', desktop: '桌面', other: '其他' };
+      html += panel('设备 / 浏览器', analyticsTable(['设备', 'PV', 'UV'], (data.devices || []).map(function (x) {
+        return [devLabel[x.device] || escapeHtml(x.device || '未知'), x.pv, x.uv];
+      })) + '<div style="margin-top:8px">' + analyticsTable(['浏览器', 'PV', 'UV'], (data.browsers || []).map(function (x) {
+        return [escapeHtml(x.browser || '未知'), x.pv, x.uv];
+      })) + '</div>');
+      html += panel('语言版本', analyticsTable(['locale', 'PV', 'UV'], (data.locales || []).map(function (x) {
+        return [escapeHtml(x.locale || '未知'), x.pv, x.uv];
       })));
       html += panel('地区分布（按 PV）', analyticsTable(['地区', 'PV', 'UV'], data.countries.map(function (x) {
         return [escapeHtml(analyticsCountry(x.country)), x.pv, x.uv];
@@ -1146,6 +1172,14 @@ export function getAdminPage(): string {
         stat('已声明', d.summary.declaredVisits, '声明名单 ' + d.summary.declarations + ' 个') +
         stat('未声明', d.summary.undeclaredVisits, '已记录但未登记') +
         stat('识别的 Bot', d.summary.bots, '独立访客 ' + d.summary.visitors) + '</div>';
+      html += '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start;margin-bottom:10px">';
+      html += box('每日 Bot 访问 · 状态码（新数据起记录）', analyticsTable(['日期', '访问', '遇登录墙', '4xx/5xx'], (d.daily || []).slice().reverse().map(function (x) {
+        return [escapeHtml(x.day), x.visits, x.blocked || 0, x.errors || 0];
+      })));
+      html += box('状态码分布', analyticsTable(['状态码', '次数'], (d.statuses || []).map(function (x) {
+        return [x.status == null ? '未记录（旧数据）' : escapeHtml(String(x.status)), x.visits];
+      })));
+      html += '</div>';
       html += '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start">';
       html += box('Bot 排行', analyticsTable(['名称', '类型', '已声明', '访问', '被拒', '最近'], (d.bots || []).map(function (x) {
         return [escapeHtml(x.bot_name || '—'), kindLabel[x.kind] || escapeHtml(x.kind || ''), x.declared ? '是' : '否', x.visits, x.blocked || 0, escapeHtml(botTime(x.last_seen))];
@@ -1162,9 +1196,9 @@ export function getAdminPage(): string {
           (x.hit_count || 0) + (x.last_seen_at ? '<div style="font-size:10px;color:var(--ink-3)">最近 ' + escapeHtml(botTime(x.last_seen_at)) + '</div>' : '')
         ];
       })));
-      html += box('最近 Bot 访问', analyticsTable(['时间', '名称', '状态', '已声明', '路径', '地区'], (d.recent || []).map(function (x) {
+      html += box('最近 Bot 访问', analyticsTable(['时间', '名称', '状态', '状态码', '已声明', '路径', '地区'], (d.recent || []).map(function (x) {
         const status = x.blocked ? '<span style="color:var(--accent)">遇登录墙·未登录</span>' : (x.user_id ? '放行·已登录 #' + x.user_id : '放行·未登录');
-        return [escapeHtml(botTime(x.ts)), escapeHtml(x.bot_name || '—') + ' <span style="color:var(--ink-3)">' + (kindLabel[x.kind] || '') + '</span>', status, x.declared ? '是' : '否', '<span style="word-break:break-all">' + escapeHtml(x.path) + '</span>', escapeHtml((x.country || '—') + (x.asn ? ' · ' + x.asn : ''))];
+        return [escapeHtml(botTime(x.ts)), escapeHtml(x.bot_name || '—') + ' <span style="color:var(--ink-3)">' + (kindLabel[x.kind] || '') + '</span>', status, x.status == null ? '—' : escapeHtml(String(x.status)), x.declared ? '是' : '否', '<span style="word-break:break-all">' + escapeHtml(x.path) + '</span>', escapeHtml((x.country || '—') + (x.asn ? ' · ' + x.asn : ''))];
       })));
       html += '</div>';
       host.innerHTML = html;

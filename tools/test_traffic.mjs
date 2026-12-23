@@ -7,7 +7,7 @@ import worker from '../dist/_worker.js';
 import { createSession } from '../src/auth.ts';
 
 const sql = new DatabaseSync(':memory:');
-for (const file of ['add_analytics_20261219','add_click_content_region_20261219']) {
+for (const file of ['add_analytics_20261219','add_click_content_region_20261219','add_analytics_depth_20261223','add_bot_declarations_20261219','add_bot_login_gate_20261219','add_bot_status_20261223']) {
   sql.exec(readFileSync(new URL('../migrations/' + file + '.sql', import.meta.url),'utf8'));
 }
 sql.exec(readFileSync(new URL('../schema.sql', import.meta.url),'utf8'));
@@ -51,6 +51,16 @@ await event({event:'click',path:'/content/10',target:'success'});
 await event({visitor:'sample-2',path:'/content/10'});
 await event({visitor:'sample-2',event:'click',target:'official',path:'/content/11'});
 await event({event:'click',target:'nav'},{'user-agent':'Googlebot'});
+// 行为深度：设备/系统/浏览器由服务端从 UA 粗分类；列表内筛选标 view_type=filter；exit 记录停留与滚动
+const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1';
+assert.equal((await event({path:'/content/10'},{'user-agent':iphone})).counted,true);
+let depthRow = sql.prepare('SELECT device, os, browser, view_type FROM analytics_pv ORDER BY id DESC LIMIT 1').get();
+assert.deepEqual({...depthRow},{device:'mobile',os:'iOS',browser:'Safari',view_type:'load'});
+assert.equal((await event({path:'/content/10',view_type:'filter'},{'user-agent':iphone})).counted,true);
+assert.equal(sql.prepare('SELECT view_type FROM analytics_pv ORDER BY id DESC LIMIT 1').get().view_type,'filter');
+assert.equal((await event({event:'exit',path:'/content/10',dwell_ms:9000,scroll:80},{'user-agent':iphone})).counted,true);
+const exitRow = sql.prepare('SELECT path, dwell_ms, scroll, device, content_id, is_bot FROM analytics_engagement ORDER BY id DESC LIMIT 1').get();
+assert.deepEqual({...exitRow},{path:'/content/10',dwell_ms:9000,scroll:80,device:'mobile',content_id:10,is_bot:0});
 const admin = '/api/admin/analytics?days=7';
 assert.equal((await request(admin)).status,401);
 const report = await (await request(admin,{headers:auth})).json();
@@ -65,6 +75,20 @@ assert.equal(g.retention[0].retained,1);
 assert.equal(g.reports.find(r=>r.content_id===10).confirmed,1);
 assert.equal(g.sources.find(x=>x.name==='github / awesome').converted,1);
 assert.deepEqual(g.searches,[{name:'missing',n:1,converted:1}]);
+// 新客/回访、时段、设备、语言、会话、停留
+assert.equal(report.data.daily.every(x => x.new_uv >= 0 && x.returning_uv >= 0 && x.new_uv + x.returning_uv === x.uv),true);
+assert.equal(report.data.daily.reduce((a,x) => a + x.new_uv, 0), 3);
+assert.equal(report.data.hourly.length, 24);
+assert.equal(report.data.hourly.reduce((a,x) => a + x.pv, 0), report.data.totals.pv);
+assert(report.data.devices.some(x => x.device === 'mobile' && x.pv === 2));
+assert(report.data.browsers.some(x => x.browser === 'Safari' && x.pv === 2));
+assert(report.data.locales.some(x => x.locale === '未知' && x.pv > 0));
+assert.equal(report.data.engagement.samples, 1);
+assert.equal(report.data.engagement.avg_dwell_ms, 9000);
+assert.equal(report.data.engagement.avg_scroll, 80);
+assert(report.data.engagement.sessions >= 3);
+assert.equal(report.data.engagement.pages_per_session !== null, true);
+assert.equal(report.data.engagement.pages[0].path, '/content/10');
 assert(!/secret|person|access_token/.test(JSON.stringify(report)));
 assert.equal((await request(admin)).status,401);
 for (const path of ['/','/browse?kind=api&q=GPU','/sitemap.xml','/feed.xml','/llms-full.txt']) {

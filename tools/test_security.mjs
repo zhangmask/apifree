@@ -20,7 +20,7 @@ try {
   const DB = await mf.getD1Database('DB');
   const schema = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8');
   await DB.batch(schema.replace(/--.*$/gm, '').split(';').filter(s => s.trim()).map(s => DB.prepare(s)));
-  for (const file of ['add_bot_declarations_20261219','add_bot_login_gate_20261219']) {
+  for (const file of ['add_bot_declarations_20261219','add_bot_login_gate_20261219','add_bot_status_20261223']) {
     const sql = readFileSync(new URL('../migrations/' + file + '.sql', import.meta.url),'utf8');
     await DB.batch(sql.replace(/--.*$/gm, '').split(';').filter(s => s.trim()).map(s => DB.prepare(s)));
   }
@@ -191,6 +191,21 @@ try {
   assert.equal((await bot(gpt,'/BingSiteAuth.xml',user)).status,200);
   assert.equal((await bot(gpt,'/BingSiteAuth.xml','rl_session=bad')).status,401);
   assert.equal((await bot('OAI-SearchBot','/BingSiteAuth.xml','','192.0.2.82')).status,200);
+  assert.equal((await bot('bingbot','/account','','2001:db8::9')).status,302);
+  // bot_visits 记录 HTTP 状态码；/api/admin/bots 返回连续日期趋势与状态码分布
+  const oaiRow = await DB.prepare("SELECT status, blocked FROM bot_visits WHERE bot_name = 'OAI-SearchBot' ORDER BY id DESC LIMIT 1").first();
+  assert.equal(oaiRow.status,200);
+  assert.equal(oaiRow.blocked,0);
+  const wallRow = await DB.prepare("SELECT status, blocked FROM bot_visits WHERE bot_name = 'Bingbot' ORDER BY id DESC LIMIT 1").first();
+  assert.equal(wallRow.status,302);
+  assert.equal(wallRow.blocked,1);
+  const botsReport = await (await call('/api/admin/bots?days=7',owner)).json();
+  assert.equal(botsReport.success,true);
+  assert.equal(botsReport.data.daily.length,7);
+  assert(botsReport.data.daily.reduce((a,x) => a + x.visits, 0) > 0);
+  assert(botsReport.data.statuses.some(x => x.status === 200 && x.visits > 0));
+  assert(botsReport.data.statuses.some(x => x.status === 302 && x.visits > 0));
+  assert(botsReport.data.recent.some(x => x.status === 200));
   const triggered = (await (await call(logs,owner)).json()).security;
   assert.equal(triggered.crawler_limit,1);
   assert.equal(triggered.crawler_ban,1);
