@@ -1692,9 +1692,12 @@ async function handleSitemap(request: Request, env: Env): Promise<Response> {
   const urls: string[] = [];
   for (const path of paths) {
     const filters = readFilters(new URL(path, base).searchParams);
-    if (!selectEntries(entries, filters, now).length) continue;
+    const matched = selectEntries(entries, filters, now);
+    if (!matched.length) continue;
+    const latest = matched.reduce((max, entry) => Math.max(max, entry.updated || entry.published || 0), 0);
+    const modified = latest > 0 && latest <= now ? '<lastmod>' + new Date(latest).toISOString() + '</lastmod>' : '';
     for (const lang of ['zh', 'en'] as const) {
-      urls.push('<url><loc>' + escapeHtml(base + siteHref(path, lang)) + '</loc></url>');
+      urls.push('<url><loc>' + escapeHtml(base + siteHref(path, lang)) + '</loc>' + modified + '</url>');
     }
   }
   for (const entry of entries) {

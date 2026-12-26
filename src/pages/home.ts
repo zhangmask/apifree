@@ -337,13 +337,17 @@ export function getHomePage(url: URL, entries: Entry[], now = Date.now()) {
   const topic = topicFor(url);
   const canonical = landing ? '/' : topic ? '/browse?' + topic.query : kindLink(view.filters.values.kind, 'zh');
   const title = landing ? t('免费 AI API 额度、开发者赛事与工具', 'Free AI API credits, hackathons and developer tools') : view.title;
-  const description = view.description || t('查找 AI API 福利、赛事、产品和科技资讯，核对参与条件与官方入口。', 'Compare AI API offers, hackathon prizes and developer tools. Check eligibility, deadlines and official links.');
+  const description = view.description || t('洞犀 Rhinoloot：查找 AI API 福利、赛事、产品和科技资讯，核对参与条件与官方入口。', 'Rhinoloot (洞犀): compare AI API offers, hackathon prizes and developer tools. Check eligibility, deadlines and official links.');
   const indexable = view.count > 0 && (topic || [...url.searchParams.keys()].every(key =>
     key === 'lang' || key.startsWith('utm_') || (!landing && key === 'kind' && view.filters.values.kind)));
   const address = new URL(siteHref(canonical, locale), url.origin).href;
   const graph = [
     ...(landing ? [{
-      '@type': 'WebSite', name: 'Rhinoloot', alternateName: '洞犀', url: url.origin + '/',
+      '@type': 'Organization', '@id': url.origin + '/#organization', name: 'Rhinoloot', alternateName: ['洞犀', '洞犀 Rhinoloot'],
+      url: url.origin + '/', sameAs: ['https://github.com/zhangmask/rhinoloot_skills'],
+    }, {
+      '@type': 'WebSite', '@id': url.origin + '/#website', name: 'Rhinoloot', alternateName: '洞犀', url: url.origin + '/',
+      inLanguage: ['zh-CN', 'en'], publisher: { '@id': url.origin + '/#organization' },
       potentialAction: {
         '@type': 'SearchAction',
         target: { '@type': 'EntryPoint', urlTemplate: url.origin + '/browse?q={search_term_string}' },

@@ -56,7 +56,7 @@ export function sectionNav(url: URL, active?: Kind, overHero = false) {
   const t = (zh: string, en: string) => wording(locale, zh, en);
   return `<header class="site-head${overHero ? ' over-hero' : ''}">
     <div class="wrap site-head-inner">
-      <a class="brand" href="${escapeHtml(siteHref('/', locale))}"><span class="brand-mark" aria-hidden="true"></span>${t('洞犀', 'Rhinoloot')}</a>
+      <a class="brand" href="${escapeHtml(siteHref('/', locale))}" aria-label="${t('洞犀 Rhinoloot 首页', 'Rhinoloot 洞犀 home')}"><span class="brand-mark" aria-hidden="true"></span>${t('洞犀', 'Rhinoloot')}</a>
       <nav class="site-nav" aria-label="${t('主导航', 'Main navigation')}">
         ${kinds.map(kind => `<a data-kind="${kind}" href="${escapeHtml(siteHref(`/browse?kind=${kind}`, locale))}"${kind === active ? ' aria-current="page"' : ''}>${categoryLabel(kind, locale)}</a>`).join('')}
         <a href="${escapeHtml(siteHref('/bot', locale))}"${url.pathname === '/bot' ? ' aria-current="page"' : ''}>${t('给 Bot', 'For bots')}</a>
