@@ -335,11 +335,12 @@ export function getHomePage(url: URL, entries: Entry[], now = Date.now()) {
       `<a class="chip" href="${esc(siteHref('/browse?' + topic.query, locale))}">${topic.title[locale === 'en' ? 1 : 0]}</a>`).join('')}</nav>
   </div>` : `<div class="wrap">${browse}</div>`;
   const topic = topicFor(url);
-  const canonical = landing ? '/' : topic ? '/browse?' + topic.query : kindLink(view.filters.values.kind, 'zh');
+  const canonical = landing ? '/' : kindLink(view.filters.values.kind, 'zh');
   const title = landing ? t('免费 AI API 额度、开发者赛事与工具', 'Free AI API credits, hackathons and developer tools') : view.title;
   const description = view.description || t('洞犀 Rhinoloot：查找 AI API 福利、赛事、产品和科技资讯，核对参与条件与官方入口。', 'Rhinoloot (洞犀): compare AI API offers, hackathon prizes and developer tools. Check eligibility, deadlines and official links.');
-  const indexable = view.count > 0 && (topic || [...url.searchParams.keys()].every(key =>
-    key === 'lang' || key.startsWith('utm_') || (!landing && key === 'kind' && view.filters.values.kind)));
+  // 专题/筛选组合只是首页给用户的快捷入口，不产生独立收录页：noindex,follow，canonical 归到对应的分类页。
+  const indexable = view.count > 0 && !topic && [...url.searchParams.keys()].every(key =>
+    key === 'lang' || key.startsWith('utm_') || (!landing && key === 'kind' && view.filters.values.kind));
   const address = new URL(siteHref(canonical, locale), url.origin).href;
   const graph = [
     ...(landing ? [{

@@ -108,6 +108,13 @@ for (const path of ['/','/browse?kind=api&q=GPU','/sitemap.xml','/feed.xml','/ll
   assert.equal(r.status,200,path);
   assert((await r.text()).includes('/content/10'),path);
 }
+// 首页「热门专题」只是筛选参数组合：不参与收录（noindex,follow + canonical 归到分类页），也不进 sitemap
+const topicHtml = await (await request('/browse?kind=api&q=GPU')).text();
+assert(topicHtml.includes('<meta name="robots" content="noindex,follow">'),'topic filter page should be noindex,follow');
+assert(topicHtml.includes('<link rel="canonical" href="https://rhinoloot.pages.dev/browse?kind=api">'),'topic filter page canonical should point to kind page');
+assert(!(await (await request('/browse?kind=api')).text()).includes('name="robots"'),'kind page stays indexable');
+const sitemapText = await (await request('/sitemap.xml')).text();
+assert(!sitemapText.includes('q=GPU') && !sitemapText.includes('audience=student'),'sitemap excludes topic filter URLs');
 // llms.txt 是精简索引（<5 KB，指向 llms-full.txt），不再逐条铺开
 const llms = await request('/llms.txt');
 const llmsText = await llms.text();

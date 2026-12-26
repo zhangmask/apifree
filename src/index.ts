@@ -1688,7 +1688,8 @@ async function handleSitemap(request: Request, env: Env): Promise<Response> {
   const base = new URL(request.url).origin;
   const now = Date.now();
   const entries = await loadEntries(env.DB, undefined, now);
-  const paths = ['/', '/browse', ...kinds.map(kind => '/browse?kind=' + kind), ...topics.map(topic => '/browse?' + topic.query)];
+  // 只收录真正的内容页与分类入口；首页的「热门专题」筛选参数组合（?q=…&audience=… 等）不放进 sitemap。
+  const paths = ['/', '/browse', ...kinds.map(kind => '/browse?kind=' + kind)];
   const urls: string[] = [];
   for (const path of paths) {
     const filters = readFilters(new URL(path, base).searchParams);
