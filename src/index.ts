@@ -69,13 +69,17 @@ export default {
     const crossSite = crossOriginWrite(request);
     let source: string | undefined;
     let searchCrawler = false;
+    let googleCrawler = false;
     const skip = skipBehavior(path);
     if (path.startsWith('/api/auth/') || !skip) cleanupSecurity(env,ctx);
     if (request.method !== 'OPTIONS' && !crossSite && (!skip || path === '/login')) {
       const ua = request.headers.get('User-Agent') || '';
       const gpt = /\bGPTBot\b/i.test(ua);
       const verified = !gpt && await verifySearch(request);
-      if (verified) searchCrawler = true;
+      if (verified) {
+        searchCrawler = true;
+        googleCrawler = GOOGLE_CRAWLER_UA_RE.test(ua);
+      }
       if (!verified && (gpt || (path !== '/login' && (!ua || botIdentity(ua))))) {
         try {
           const denied = await limitCrawler(request, env, path, gpt);
@@ -102,9 +106,19 @@ export default {
       (['/api/metrics','/api/track'].includes(path) ||
        (!skip && !/^\/(?:admin|api\/(?:admin|keys))(?:\/|$)/.test(path)));
     const level = metered ? (await quota(env.DB)).level : 0;
-    const response = crossSite
+    let response = crossSite
       ? json({ error: '禁止跨站写入' }, 403)
-      : await handleRequest(request, env, ctx, level, searchCrawler);
+      : await handleRequest(request, env, ctx, level, searchCrawler, googleCrawler);
+    // Google 三家可进需要登录的页面（不再 302）：拿到的是需登录的页面壳，标 X-Robots-Tag: noindex 免得被当内容收录。
+    // /browse 分页自带 noindex,follow，不在这里重复加。
+    if (googleCrawler && response.status === 200) {
+      const u = new URL(request.url);
+      if (needsSignIn(u) && !isPagedBrowse(u)) {
+        const headers = new Headers(response.headers);
+        headers.set('X-Robots-Tag', 'noindex');
+        response = new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+      }
+    }
     if (source && [401,403,404].includes(response.status)) {
       ctx.waitUntil(observeBehavior(request,env,path,response.status,source)
         .catch(() => console.warn('Behavior event unavailable')));
@@ -125,7 +139,11 @@ export default {
   }
 };
 
-async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, level: number, searchCrawler = false): Promise<Response> {
+// Google 三家搜索爬虫（Googlebot / GoogleOther / Google-InspectionTool）：整站放开。
+// 只在 verifySearch 已验证（IP 反查 / Cloudflare verifiedBot）且 UA 属于这三家时为 true，伪造 UA 无效。
+const GOOGLE_CRAWLER_UA_RE = /Googlebot|GoogleOther|Google-InspectionTool/i;
+
+async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, level: number, searchCrawler = false, googleCrawler = false): Promise<Response> {
     function page(html: string, status = 200) {
       if (level >= 85) html = html.replace('<head>', '<head><meta name="metrics-mode" content="' +
         (level === 95 ? 'feedback' : 'clicks') + '">');
@@ -163,8 +181,9 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
       // 高频抓取已在入口处处理，以下是普通页面的登录要求。
       // 已验证的搜索引擎爬虫（IP 反查 / CF 已验证）放行 /browse 第 2 页起：这些分页是公开列表，
       // 只是页面上 noindex,follow（不收录分页本身，只用于沿分页发现条目）；拦住它们只会换来一串 302 → /login。
-      // 其余登录墙路径（/admin、/account 等）对爬虫照旧关闭，robots.txt 里也已 Disallow。
-      if (needsSignIn(url) && !(searchCrawler && isPagedBrowse(url))) {
+      // Google 三家（Googlebot / GoogleOther / Google-InspectionTool）整站放开、不设登录墙；Bingbot / OAI-SearchBot 只放行分页。
+      // 其余登录墙路径（/admin、/account 等）对其他爬虫照旧关闭。
+      if (needsSignIn(url) && !(searchCrawler && (isPagedBrowse(url) || googleCrawler))) {
         const viewer = await getUserFromRequest(request, env);
         if (viewer && (path === '/admin' || path === '/admin/') && !viewer.is_admin) {
           return new Response('仅管理员可访问 / Administrators only', { status: 403 });
@@ -250,22 +269,28 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
         // 需要登录的页面
         const lockedRules = ['/admin', '/account', '/notifications', '/submit', '/exchange', '/api/auth/'];
         const ruleLines = (paths: string[], allow: string[] = []) => ['Allow: /', ...allow, ...paths.map(p => 'Disallow: ' + p)].join('\n');
-        // 已验证的搜索爬虫单独成组：放行公开分页 /browse?*page=（页面本身仍是 noindex,follow，只用于沿分页发现条目）。
+        // Google 三家（Googlebot / GoogleOther / Google-InspectionTool）整站放开：专属组只写 Allow: /，
+        // 不写任何 Disallow（筛选参数、分页、账号页都不拦），避免任何 robots 规则影响 Google 的抓取与收录。
+        const googleBots = ['Googlebot', 'GoogleOther', 'Google-InspectionTool'];
+        // Bing / OAI 搜索爬虫单独成组：放行公开分页 /browse?*page=（页面本身仍是 noindex,follow，只用于沿分页发现条目）。
         // robots 规范里命中专属组的爬虫不再读 * 组，所以陷阱与登录墙规则在专属组里必须写全。
-        const searchBots = ['Googlebot', 'GoogleOther', 'Google-InspectionTool', 'bingbot', 'OAI-SearchBot'];
+        const searchBots = ['bingbot', 'OAI-SearchBot'];
         const searchBotGroup = ruleLines([...trapRules, ...lockedRules], ['Allow: /browse?*page=']);
         return new Response(
           '# 洞犀 Rhinoloot 抓取规则：\n' +
           '# 1) 禁止商业使用：未经书面许可，禁止将本站内容或数据用于任何商业目的（含商业模型训练、转售、商业数据服务）。\n' +
           '# 2) 匿名可抓公开内容：/、/browse（第 1 页）、/content/<id>、/api/content/<id>、/api/catalog、/feed.xml、/sitemap.xml、/llms.txt、/llms-full.txt。\n' +
           '#    翻到第 2 页及以后、领取步骤与 /account 等需要登录：' + base + '/login 或 POST ' + base + '/api/auth/login。\n' +
-          '#    已通过 IP 反查验证的搜索引擎爬虫（见下方专属组）可抓 /browse 第 2 页起的公开分页：页面照常返回，但标 noindex,follow，不收录分页本身。\n' +
-          '# 3) 未登录限速：未验证的自动抓取每个来源 30 次/分钟，超出返回 429 + Retry-After；每分钟超过 90 次封禁 16 分钟。匿名 GPTBot 60 次/分钟，超出返回 401 need_login。已通过 IP 反查验证的搜索引擎爬虫（Googlebot / Bingbot / OAI-SearchBot）不受此限。\n' +
+          '#    Googlebot / GoogleOther / Google-InspectionTool 整站放开（见下方专属组：只有 Allow: /，没有任何 Disallow）；\n' +
+          '#    Bingbot / OAI-SearchBot（IP 反查验证）可抓 /browse 第 2 页起的公开分页：页面照常返回，但标 noindex,follow，不收录分页本身。\n' +
+          '# 3) 未登录限速：未验证的自动抓取每个来源 30 次/分钟，超出返回 429 + Retry-After；每分钟超过 90 次封禁 16 分钟。匿名 GPTBot 60 次/分钟，超出返回 401 need_login。已验证的搜索引擎爬虫（Googlebot / GoogleOther / Google-InspectionTool / Bingbot / OAI-SearchBot）不受此限。\n' +
           '# 4) 身份声明自愿，不影响访问：首次抓取时可 POST ' + base + '/api/bot/declare（JSON：name 名称、operator 所属组织、contact 联系方式、user_agent、purpose 用途、rate_limit 预计抓取频率），告诉我们你是谁、哪个组织、大概多久来一次。已声明名单：GET 同地址。\n' +
           '# 5) 通过限流的 bot / AI 访问会按日去重记录：User-Agent、路径、时间、地区、是否已登录、是否已声明、是否在需登录处被拦。\n' +
-          '# 6) 筛选参数组合（状态、排序、日期、范围、币种等）不产生独立内容，已禁止抓取；公开分页 page= 只对已验证搜索爬虫放行（见下方专属组）。\n\n' +
+          '# 6) 筛选参数组合（状态、排序、日期、范围、币种等）不产生独立内容，对未验证爬虫已禁止抓取；Google 三家不受限制；公开分页 page= 对已验证搜索爬虫放行（见下方专属组）。\n\n' +
           'User-agent: *\n' + ruleLines([...trapRules, '/browse?*page=', ...lockedRules]) + '\n\n' +
-          '# 已验证的搜索爬虫：规则同 * 组，只是多放行 /browse?*page=\n' +
+          '# Google 三家：整站放开，无任何 Disallow\n' +
+          googleBots.map(ua => `User-agent: ${ua}\nAllow: /`).join('\n\n') + '\n\n' +
+          '# Bing / OAI 搜索爬虫：规则同 * 组，只是多放行 /browse?*page=\n' +
           searchBots.map(ua => `User-agent: ${ua}\n${searchBotGroup}`).join('\n\n') + '\n\n' +
           'Sitemap: ' + base + '/sitemap.xml\n\n' +
           '# AI/LLM 索引入口：' + base + '/llms.txt （精简索引）· ' + base + '/llms-full.txt （全量目录）\n' +
@@ -2281,7 +2306,8 @@ function botPolicy(base: string) {
     commercial_use_note: '禁止商业使用：未经 Rhinoloot 书面许可，不得将本站内容或数据用于任何商业目的（含商业模型训练、转售、商业数据服务）。',
     login_required_before_crawl: false,
     anonymous_access: '匿名可抓公开内容：/, /browse（第 1 页）, /content/<id>, /api/content/<id>, /api/catalog, /feed.xml, /sitemap.xml, /llms.txt, /llms-full.txt。',
-    anonymous_rate_limit: '未登录限速：未验证的自动抓取每个来源 30 次/分钟，超出返回 429 + Retry-After；每分钟超过 90 次封禁 16 分钟。匿名 GPTBot 60 次/分钟，超出返回 401 need_login。已验证的搜索引擎爬虫（Googlebot / Bingbot / OAI-SearchBot）不受此限。',
+    anonymous_rate_limit: '未登录限速：未验证的自动抓取每个来源 30 次/分钟，超出返回 429 + Retry-After；每分钟超过 90 次封禁 16 分钟。匿名 GPTBot 60 次/分钟，超出返回 401 need_login。已验证的搜索引擎爬虫（Googlebot / GoogleOther / Google-InspectionTool / Bingbot / OAI-SearchBot）不受此限。',
+    verified_google_crawlers: 'Googlebot / GoogleOther / Google-InspectionTool 整站放开：robots.txt 专属组只有 Allow: /（无任何 Disallow），不限速、不受登录墙限制；/account 等账号页给的是需登录的页面壳，并标 X-Robots-Tag: noindex。',
     login_required_for: ['/browse 第 2 页及以后', '领取步骤与 Bot 核对指令', '/account', '/admin', '/submit', '/notifications', '/exchange'],
     how_to_login: '需要登录时：网页 ' + base + '/login ，或 POST ' + base + '/api/auth/login（JSON: {"email":"...","password":"..."}），使用同一 HTTP 会话保存并回传 rl_session Cookie。登录后的访问会记到你的账号 id 上。',
     unauthenticated_result: '正常访问可浏览公开内容；遇到 401 请建立登录会话，遇到 429 请按 Retry-After 等待。',

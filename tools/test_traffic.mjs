@@ -118,10 +118,15 @@ const robots = await (await request('/robots.txt')).text();
 for (const rule of ['Disallow: /bot?','Disallow: /feed.xml?','Disallow: /api/catalog?','Disallow: /browse?*state=','Disallow: /browse?*page=','Disallow: /admin','/llms-full.txt']) assert(robots.includes(rule),rule);
 assert(!robots.includes('抓取前请先登录'));
 assert(/30 次\/分钟/.test(robots));
-// 已验证搜索爬虫单独成组：放行 /browse?*page=，陷阱与登录墙规则写全；* 组照旧禁 page=
+// 已验证搜索爬虫单独成组：Google 三家整站放开（只有 Allow: /，没有任何 Disallow）；
+// Bing / OAI 放行 /browse?*page=，陷阱与登录墙规则写全；* 组照旧禁 page=
 const starGroup = robots.split('User-agent: *\n')[1].split('\n\n')[0];
 assert(starGroup.includes('Disallow: /browse?*page='));
-for (const ua of ['Googlebot','GoogleOther','Google-InspectionTool','bingbot','OAI-SearchBot']) {
+for (const ua of ['Googlebot','GoogleOther','Google-InspectionTool']) {
+  const group = robots.split('User-agent: '+ua+'\n')[1]?.split('\n\n')[0] || '';
+  assert.equal(group.trim(), 'Allow: /', ua + ' group: ' + JSON.stringify(group));
+}
+for (const ua of ['bingbot','OAI-SearchBot']) {
   const group = robots.split('User-agent: '+ua+'\n')[1]?.split('\n\n')[0] || '';
   assert(group.includes('Allow: /browse?*page='),ua);
   assert(!group.includes('Disallow: /browse?*page='),ua);

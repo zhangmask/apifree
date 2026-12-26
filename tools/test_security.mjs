@@ -366,9 +366,18 @@ try {
   assert.equal((await call('/browse?page=2','',undefined,{'User-Agent':'OAI-SearchBot'},env,googleVerified)).status,200);
   // GPTBot 不算已验证搜索爬虫（即使 CF 标了 verifiedBot），照旧走登录墙
   assert.equal((await call('/browse?page=2','',undefined,{'User-Agent':'GPTBot'},env,googleVerified)).status,302);
-  // 其余登录墙路径对已验证爬虫不开放
-  assert.equal((await call('/account','',undefined,{'User-Agent':'Googlebot'},env,googleVerified)).status,302);
-  assert.equal((await call('/admin','',undefined,{'User-Agent':'Googlebot'},env,googleVerified)).status,302);
+  // Google 三家整站放开：已验证的 Googlebot / GoogleOther / Google-InspectionTool 进入登录墙页面不再 302，
+  // 给 200 页面壳 + X-Robots-Tag: noindex（账号类页面不收录）
+  for (const ua of ['Googlebot','GoogleOther','Google-InspectionTool']) {
+    for (const path of ['/account','/notifications','/submit','/exchange','/admin']) {
+      const r = await call(path,'',undefined,{'User-Agent':ua},env,googleVerified);
+      assert.equal(r.status,200,ua+' '+path);
+      assert.match(r.headers.get('x-robots-tag') || '',/noindex/,ua+' '+path);
+    }
+  }
+  // Bing / OAI 只放行分页，其余登录墙路径照旧 302；伪造 Google UA（未验证）也照旧 302
+  assert.equal((await call('/account','',undefined,{'User-Agent':'bingbot'},env,googleVerified)).status,302);
+  assert.equal((await call('/account','',undefined,{'User-Agent':'Googlebot'})).status,302);
   assert.equal((await call('/sitemap.xml')).status,200);
   assert.equal((await call('/robots.txt')).status,200);
   assert.equal((await call('/api/content/10','',undefined,{'User-Agent':'Googlebot'},env,{botManagement:{verifiedBot:true}})).status,200);
