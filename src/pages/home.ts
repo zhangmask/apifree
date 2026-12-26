@@ -6,7 +6,7 @@ import { dateLabel, escapeHtml as esc, renderSitePage, renderWidget, scriptJson,
 import type { CatalogCard, CatalogFilterProps, CatalogView, TimelineEntry } from '../ui/contracts';
 import { categoryTone } from '../ui/tone';
 import { previewCoverPath } from '../share-cover';
-import { topics, topicFor } from '../topics';
+import { topicFor } from '../topics';
 
 export function filterIssue(filters: Filters) {
   if ((filters.min !== null || filters.max !== null || filters.sort === 'amount') && !filters.currency) return 'currency';
@@ -319,20 +319,11 @@ export function getHomePage(url: URL, entries: Entry[], now = Date.now()) {
   const t = (zh: string, en: string) => wording(locale, zh, en);
   const browse = renderWidget('catalog', view, catalogMarkup(view));
   const events = landing ? latestUpdates(entries, locale) : [];
-  const today = localDay(now);
-  const added = entries.filter(e => e.state !== 'ended' && localDay(e.published) === today).length;
   const body = landing ? `${hero(locale, entries, now)}
   <div class="wrap">
     ${sponsorBlock(entries, locale)}${browse}
     ${deadlineRadar(entries, locale, now)}
     ${updateDigest(events, locale)}
-    <nav class="tag-list" aria-label="${t('追踪更新', 'Track updates')}">
-      <a class="chip" rel="nofollow" href="${esc(siteHref('/browse?sort=newest&date=published&from=' + today, locale))}">${t('今日新增', 'New today')} · ${added}</a>
-      <a class="chip" rel="nofollow" href="${esc(siteHref('/feed.xml?digest=weekly&state=all', locale))}">${t('订阅近 7 天变化 · RSS', 'Last 7 days · RSS')}</a>
-      <a class="chip" href="https://github.com/zhangmask/awesome-free-ai-apis">GitHub · Awesome Free AI APIs ↗</a>
-    </nav>
-    <nav class="tag-list" aria-label="${t('热门专题', 'Popular topics')}">${topics.map(topic =>
-      `<a class="chip" href="${esc(siteHref('/browse?' + topic.query, locale))}">${topic.title[locale === 'en' ? 1 : 0]}</a>`).join('')}</nav>
   </div>` : `<div class="wrap">${browse}</div>`;
   const topic = topicFor(url);
   const canonical = landing ? '/' : kindLink(view.filters.values.kind, 'zh');

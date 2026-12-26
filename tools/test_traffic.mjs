@@ -112,6 +112,8 @@ for (const path of ['/','/browse?kind=api&q=GPU','/sitemap.xml','/feed.xml','/ll
 const topicHtml = await (await request('/browse?kind=api&q=GPU')).text();
 assert(topicHtml.includes('<meta name="robots" content="noindex,follow">'),'topic filter page should be noindex,follow');
 assert(topicHtml.includes('<link rel="canonical" href="https://rhinoloot.pages.dev/browse?kind=api">'),'topic filter page canonical should point to kind page');
+const homeHtml = await (await request('/')).text();
+assert(!homeHtml.includes('class="tag-list"') && !homeHtml.includes('热门专题') && !homeHtml.includes('今日新增'),'home page should not render bottom chip rows');
 assert(!(await (await request('/browse?kind=api')).text()).includes('name="robots"'),'kind page stays indexable');
 const sitemapText = await (await request('/sitemap.xml')).text();
 assert(!sitemapText.includes('q=GPU') && !sitemapText.includes('audience=student'),'sitemap excludes topic filter URLs');
