@@ -213,11 +213,11 @@ const siteScript = String.raw`
       activeMs = 0; maxScroll = 0; exitSent = false;
       activeSince = document.visibilityState === 'hidden' ? 0 : Date.now();
     }
-    function flushExit() {
+    function flushExit(prevPath) {
       if (exitSent) return;
       exitSent = true;
       if (activeSince) { activeMs += Date.now() - activeSince; activeSince = 0; }
-      send({ event: 'exit', path: location.pathname + location.search,
+      send({ event: 'exit', path: typeof prevPath === 'string' && prevPath ? prevPath : location.pathname + location.search,
         dwell_ms: Math.min(activeMs, 21600000), scroll: maxScroll, visitor: vid, locale: lang });
     }
     window.addEventListener('scroll', function () { if (maxScroll < 100) readScroll(); }, { passive: true });
@@ -227,7 +227,12 @@ const siteScript = String.raw`
     });
     window.addEventListener('pagehide', function () { readScroll(); flushExit(); });
     pageView(Number(document.querySelector('meta[name="catalog-count"]')?.content), true);
-    window.addEventListener('rhino:catalog', e => { pageView(e.detail.count, false); resetEngagement(); });
+    window.addEventListener('rhino:catalog', e => {
+      // 列表内筛选 / 翻页：先按旧地址把上一段停留记下来，再开新一段（之前直接 reset，这一段停留就丢了）
+      flushExit(e.detail && typeof e.detail.previous === 'string' ? e.detail.previous : '');
+      resetEngagement();
+      pageView(e.detail.count, false);
+    });
     const report = document.querySelector('[data-report]');
     if (report) {
       const message = report.querySelector('[role="status"]');

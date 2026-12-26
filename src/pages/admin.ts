@@ -1091,7 +1091,7 @@ export function getAdminPage(): string {
         eng.samples ? secs(eng.avg_dwell_ms) : '—',
         eng.samples ? eng.avg_scroll + '%' : '—',
         eng.samples || 0
-      ]]) + '<small>会话按 30 分钟无操作切分，只算真实打开的页面（不含列表内筛选）；停留 / 滚动由页面隐藏或离开时回传一段，切回标签页重新计一段</small>');
+      ]]) + '<small>会话按 30 分钟无操作切分，只算真实打开的页面（不含列表内筛选）；列表内筛选 / 翻页 ' + (eng.filter_views || 0) + ' 次（单独计，不算会话）；停留 / 滚动在页面隐藏、离开或再次筛选时回传一段，切回标签页重新计一段</small>');
       html += panel('页面停留 Top 15', analyticsTable(['页面', '样本', '平均停留', '平均滚动'], (eng.pages || []).slice(0, 15).map(function (x) {
         return ['<a href="' + escapeHtml(x.path) + '" target="_blank" style="color:var(--accent)">' + escapeHtml(x.path) + '</a>', x.samples, secs(x.avg_dwell), (x.avg_scroll || 0) + '%'];
       })));
@@ -1200,6 +1200,11 @@ export function getAdminPage(): string {
         const status = x.blocked ? '<span style="color:var(--accent)">遇登录墙·未登录</span>' : (x.user_id ? '放行·已登录 #' + x.user_id : '放行·未登录');
         return [escapeHtml(botTime(x.ts)), escapeHtml(x.bot_name || '—') + ' <span style="color:var(--ink-3)">' + (kindLabel[x.kind] || '') + '</span>', status, x.status == null ? '—' : escapeHtml(String(x.status)), x.declared ? '是' : '否', '<span style="word-break:break-all">' + escapeHtml(x.path) + '</span>', escapeHtml((x.country || '—') + (x.asn ? ' · ' + x.asn : ''))];
       })));
+      html += box('4xx / 5xx 明细（坏链或登录墙）', (d.errors || []).length
+        ? analyticsTable(['时间', '名称', '状态码', '路径', '地区'], d.errors.map(function (x) {
+            return [escapeHtml(botTime(x.ts)), escapeHtml(x.bot_name || '—'), escapeHtml(String(x.status)), '<span style="word-break:break-all">' + escapeHtml(x.path) + '</span>', escapeHtml(x.country || '—')];
+          })) + '<small>观察期内最近 50 条；4xx 多为被登录墙拦截或拼接错误的链接，5xx 需优先排查</small>'
+        : '<small>观察期内没有 4xx/5xx 的 Bot 访问</small>');
       html += '</div>';
       host.innerHTML = html;
     } catch (e) { host.innerHTML = ''; }

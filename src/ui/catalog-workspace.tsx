@@ -13,6 +13,8 @@ export function CatalogWorkspace({ initialView }: { initialView: CatalogView }) 
   const [failedHref, setFailedHref] = useState('');
   const requestRef = useRef<AbortController | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // 上一次展示的列表地址：rhino:catalog 事件带上它，停留统计才能把上一段记到旧地址上
+  const lastHrefRef = useRef('');
   const english = view.locale === 'en';
   const t = (zh: string, en: string) => english ? en : zh;
   const Heading = view.landing ? 'h2' : 'h1';
@@ -41,10 +43,12 @@ export function CatalogWorkspace({ initialView }: { initialView: CatalogView }) 
       if (!response.ok) throw new Error(`Catalog request: ${response.status}`);
       const next: CatalogView = await response.json();
       if (request.signal.aborted) return;
+      const previous = lastHrefRef.current || (window.location.pathname + window.location.search);
       if (!fromHistory && next.href !== window.location.pathname + window.location.search) {
         window.history.pushState(null, '', next.href);
       }
-      window.dispatchEvent(new CustomEvent('rhino:catalog', { detail: { count: next.count } }));
+      lastHrefRef.current = next.href;
+      window.dispatchEvent(new CustomEvent('rhino:catalog', { detail: { count: next.count, previous } }));
       setView(next);
     } catch {
       if (!request.signal.aborted) setFailedHref(href);

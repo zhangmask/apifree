@@ -86,10 +86,22 @@ assert(report.data.locales.some(x => x.locale === '未知' && x.pv > 0));
 assert.equal(report.data.engagement.samples, 1);
 assert.equal(report.data.engagement.avg_dwell_ms, 9000);
 assert.equal(report.data.engagement.avg_scroll, 80);
+assert.equal(report.data.engagement.filter_views, 1);
 assert(report.data.engagement.sessions >= 3);
 assert.equal(report.data.engagement.pages_per_session !== null, true);
 assert.equal(report.data.engagement.pages[0].path, '/content/10');
 assert(!/secret|person|access_token/.test(JSON.stringify(report)));
+// Bot 4xx/5xx 清单：status 列能变成可行动明细
+{
+  const nowIso = new Date().toISOString();
+  const bjDay = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  sql.prepare(`INSERT INTO bot_visits(day,ts,bot_name,kind,declared,path,method,country,visitor,blocked,status)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(bjDay, nowIso.slice(0, 19).replace('T', ' '), 'GPTBot', 'ai', 0, '/login&next=%2Fcontent%2F10%3Flang%3Den', 'GET', 'US', 'vprobe', 0, 404);
+  const bots = await (await request('/api/admin/bots?days=7', { headers: auth })).json();
+  assert(bots.success, JSON.stringify(bots));
+  assert(bots.data.errors.some(e => e.status === 404 && String(e.path).includes('/login&next=')));
+  assert.equal((await request('/api/admin/bots?days=7')).status, 401);
+}
 assert.equal((await request(admin)).status,401);
 for (const path of ['/','/browse?kind=api&q=GPU','/sitemap.xml','/feed.xml','/llms-full.txt']) {
   const r=await request(path);

@@ -1972,7 +1972,7 @@ async function handleAdminAnalytics(request: Request, env: Env, url: URL) {
 
   try {
     const [growth, totalPv, totalClicks, todayPv, todayClicks, dailyPv, dailyClicks, pages, countries, clicks, referers, contentAgg, contentRegions,
-      newByDay, hourlyRows, localeRows, deviceRows, browserRows, engageAgg, engagePages, sessionAgg] = await Promise.all([
+      newByDay, hourlyRows, localeRows, deviceRows, browserRows, engageAgg, engagePages, sessionAgg, filterViews] = await Promise.all([
       growthReport(env.DB, days),
       env.DB.prepare(`SELECT COUNT(*) AS pv, COUNT(DISTINCT visitor) AS uv FROM analytics_pv WHERE is_bot = 0 AND ts >= ${SINCE}`).bind(offsetDays).first<any>(),
       env.DB.prepare(`SELECT COUNT(*) AS clicks, COUNT(DISTINCT visitor) AS uv FROM analytics_clicks WHERE is_bot = 0 AND ts >= ${SINCE}`).bind(offsetDays).first<any>(),
@@ -2017,6 +2017,8 @@ async function handleAdminAnalytics(request: Request, env: Env, url: URL) {
           SELECT visitor, sid, COUNT(*) AS n FROM numbered GROUP BY visitor, sid
         )
         SELECT COUNT(*) AS sessions, COALESCE(SUM(CASE WHEN n = 1 THEN 1 ELSE 0 END), 0) AS bounces, COALESCE(SUM(n), 0) AS pvs FROM sess`).bind(offsetDays).first<any>(),
+      // 列表内筛选 / 翻页次数（view_type=filter）：不进会话与跳出率，单独展示
+      env.DB.prepare(`SELECT COUNT(*) AS n FROM analytics_pv WHERE is_bot = 0 AND ts >= ${SINCE} AND view_type = 'filter'`).bind(offsetDays).first<any>(),
     ]);
 
     // 每个内容的点击地区明细（IP 归属地：国家/省/城市，不存原始 IP）
@@ -2060,6 +2062,7 @@ async function handleAdminAnalytics(request: Request, env: Env, url: URL) {
       samples: engageAgg?.samples || 0,
       avg_dwell_ms: Math.round(engageAgg?.avg_dwell || 0),
       avg_scroll: Math.round(engageAgg?.avg_scroll || 0),
+      filter_views: filterViews?.n || 0,
       pages: engagePages.results || [],
     };
 
@@ -2427,7 +2430,7 @@ async function handleAdminBots(request: Request, env: Env, url: URL) {
   const sinceDay = new Date(Date.now() + 8 * 3600 * 1000 - (days - 1) * 86400000).toISOString().slice(0, 10);
 
   try {
-    const [summary, byBot, byPath, recent, declarations, dailyRows, statusRows] = await Promise.all([
+    const [summary, byBot, byPath, recent, declarations, dailyRows, statusRows, errorRows] = await Promise.all([
       env.DB.prepare(
         `SELECT COUNT(*) AS visits, COALESCE(SUM(declared), 0) AS declared_visits, COALESCE(SUM(CASE WHEN declared = 0 THEN 1 ELSE 0 END), 0) AS undeclared_visits,
                 COALESCE(SUM(blocked), 0) AS blocked_visits, COALESCE(SUM(CASE WHEN blocked = 0 AND user_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS logged_in_visits,
@@ -2454,6 +2457,10 @@ async function handleAdminBots(request: Request, env: Env, url: URL) {
       ).bind(sinceDay).all(),
       env.DB.prepare(
         `SELECT status, COUNT(*) AS visits FROM bot_visits WHERE day >= ? GROUP BY status ORDER BY visits DESC`
+      ).bind(sinceDay).all(),
+      // 4xx/5xx 明细：坏链或登录墙，用来及时发现需要修的地方
+      env.DB.prepare(
+        `SELECT ts, bot_name, kind, path, status, country FROM bot_visits WHERE day >= ? AND status >= 400 ORDER BY ts DESC, id DESC LIMIT 50`
       ).bind(sinceDay).all(),
     ]);
 
@@ -2491,6 +2498,7 @@ async function handleAdminBots(request: Request, env: Env, url: URL) {
         declarations: declarations.results || [],
         daily,
         statuses,
+        errors: errorRows.results || [],
       },
     });
   } catch (error) {
