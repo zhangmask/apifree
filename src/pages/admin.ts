@@ -1,3 +1,4 @@
+import { searchReportScript } from './search-report';
 // ===== 管理后台页面（洞犀 Rhinoloot）=====
 // 三级权限：超管(admin_level=2) 管理员(1) 用户(0)
 // 超管可任免管理员；管理员与超管均可审核投稿、直接发布内容
@@ -1142,6 +1143,7 @@ export function getAdminPage(): string {
     if (!s) return '—';
     try { return new Date(String(s).replace(' ', 'T') + 'Z').toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }); } catch (e) { return String(s); }
   }
+  ${searchReportScript}
   async function loadBotPanel() {
     const host = document.getElementById('botPanel');
     if (!host) return;
@@ -1206,7 +1208,8 @@ export function getAdminPage(): string {
           })) + '<small>观察期内最近 50 条；4xx 多为被登录墙拦截或拼接错误的链接，5xx 需优先排查</small>'
         : '<small>观察期内没有 4xx/5xx 的 Bot 访问</small>');
       html += '</div>';
-      host.innerHTML = html;
+      host.innerHTML = searchPanel(d.crawlers || []) + html;
+      mountSearchReport(host);
     } catch (e) { host.innerHTML = ''; }
   }
 

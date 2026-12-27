@@ -587,4 +587,26 @@ dialog::backdrop { background:rgba(2,6,18,.62); }
 }
 /* 详情页 CTA 旁的次级提示：不挡官方入口，只说明登录能多拿什么 */
 .detail-cta-login { align-self:center; font-size:13px; white-space:nowrap; }
+
+.directory { max-width:1060px; overflow-wrap:anywhere; }
+.directory h1 { margin:24px 0 12px; font-size:clamp(28px,4vw,46px); line-height:1.18; letter-spacing:-.035em; }
+.directory h2 { margin:36px 0 12px; font-size:21px; }
+.directory p,.directory aside { max-width:72ch; color:var(--ink-2); line-height:1.75; }
+.directory aside { margin-top:20px; padding-left:16px; border-left:2px solid var(--accent); }
+.guide-links { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(275px,100%),1fr)); gap:10px; margin-top:24px; }
+.guide-links a,.directory-list li { display:flex; justify-content:space-between; align-items:baseline; gap:16px; }
+.guide-links a { padding:18px; border:1px solid var(--rule); background:var(--surface); border-radius:14px; }
+.directory a:hover,.directory a:focus-visible { color:var(--accent-strong); text-decoration:underline; }
+.directory-jump { display:flex; flex-wrap:wrap; gap:16px; margin-top:28px; }
+.directory section { scroll-margin-top:100px; }
+.directory-list { list-style:none; margin:0; padding:0; }
+.directory-list li { border-bottom:1px solid var(--rule-soft); padding:14px 0; line-height:1.55; }
+.directory small { color:var(--ink-3); display:block; flex-shrink:0; font-size:13px; }
+.compare-list small { margin-top:4px; }
+.compare-list li div:last-child { text-align:right; max-width:40%; }
+.compare-list strong { color:var(--accent-strong); font-weight:600; }
+@media(max-width:640px){
+  .compare-list li { display:grid; gap:6px; }
+  .compare-list li div:last-child { text-align:left; max-width:none; }
+}
 `;

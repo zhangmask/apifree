@@ -82,19 +82,20 @@ interface SitePage {
   body: string;
   kind?: Kind;
   canonical?: string;
+  localized?: boolean;
   head?: string;
   after?: string;
   /** 页面顶部有深色主视觉时，顶栏先以深色玻璃浮在它上面，滚过去再切回浅色。 */
   overHero?: boolean;
 }
 
-export function renderSitePage({ url, title, description, body, kind, canonical, head = '', after = '', overHero = false }: SitePage) {
+export function renderSitePage({ url, title, description, body, kind, canonical, localized: translated, head = '', after = '', overHero = false }: SitePage) {
   const locale = getLocale(url);
   const t = (zh: string, en: string) => wording(locale, zh, en);
   const href = (path: string) => escapeHtml(siteHref(path, locale));
   const canonicalPath = canonical || url.pathname;
   // Detail pages share a single body. Switching the controls does not translate it.
-  const localized = canonicalPath === '/' || canonicalPath.startsWith('/browse');
+  const localized = translated || canonicalPath === '/' || canonicalPath.startsWith('/browse');
   const canonicalUrl = new URL(siteHref(canonicalPath, localized ? locale : 'zh'), url.origin).href;
   return `<!doctype html>
 <html lang="${locale === 'en' ? 'en' : 'zh-CN'}">
@@ -142,6 +143,7 @@ ${sectionNav(url, kind, overHero)}
   <div class="wrap foot-inner">
     <a class="brand" href="${href('/')}"><span class="brand-mark" aria-hidden="true"></span>Rhinoloot</a>
     <nav class="foot-links" aria-label="${t('页脚导航', 'Footer navigation')}">
+      <a href="${href('/directory')}">${t('专题与目录', 'Guides & directory')}</a>
       <a href="${href('/submit')}">${t('提交线索', 'Submit a listing')}</a>
       ${contactEmail ? `<a href="mailto:${escapeHtml(contactEmail)}">${t('编辑合作', 'Partnerships')}</a>` : ''}
       <a href="${href('/exchange')}" data-track="exchange">${t('Token 交换', 'Token exchange')}</a>

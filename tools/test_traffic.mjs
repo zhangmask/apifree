@@ -23,7 +23,13 @@ const db = {
     if (/SELECT id, title, platform, main_cat/.test(query)) {
       catalogReads++;
       return { all: async () => ({results:[{id:10,main_cat:'api',sub_cat:'long',title:'GPU',platform:'Demo',
-        status:'approved',description:'GPU',source_url:'https://example.org/',created_at:'2023-01-01 12:00:00'}]}) };
+        status:'approved',description:'GPU',source_url:'https://example.org/',created_at:'2023-01-01 12:00:00'},
+        ...[0,1,null].map((card,i)=>({id:i+101,main_cat:'api',sub_cat:'long',title:'Trial '+i,platform:'Demo',tags:'免费额度',
+         need_card:card,is_llm_api:1,status:'approved',description:'Example',source_url:'https://example.org/',created_at:'2023-01-02 12:00:00',
+         extra_data:JSON.stringify({claim_steps:['private-instruction'],eligibility:'<script>bad</script>'})})),
+        ...['approved','expired'].map((status,i)=>({id:201+i,title:'Contest '+i,main_cat:'events',sub_cat:'hackathon',
+          status,source_url:'https://example.org/',benefit_amount:'$500',tags:'有奖金,线上举办',deadline:'2099-12-01',
+          created_at:'2023-01-01 12:00:00',description:'AI event with XLM payout'}))]}) };
     }
     const stmt = sql.prepare(query.replaceAll('?1', ':days'));
     let args = [];
@@ -97,8 +103,16 @@ assert(!/secret|person|access_token/.test(JSON.stringify(report)));
   const bjDay = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
   sql.prepare(`INSERT INTO bot_visits(day,ts,bot_name,kind,declared,path,method,country,visitor,blocked,status)
     VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(bjDay, nowIso.slice(0, 19).replace('T', ' '), 'GPTBot', 'ai', 0, '/login&next=%2Fcontent%2F10%3Flang%3Den', 'GET', 'US', 'vprobe', 0, 404);
+  const row = sql.prepare('INSERT INTO bot_visits(day,bot_name,kind,path,method,visitor,status) VALUES(?,?,?,?,?,?,?)');
+  for (const [i,path] of ['/content/10','/content/10?lang=en','/sitemap.xml','/directory','/content/11'].entries()) {
+    row.run(bjDay,'Googlebot',i===4?'search':'search:verified',path,'GET','visitor'+i,200);
+  }
   const bots = await (await request('/api/admin/bots?days=7', { headers: auth })).json();
   assert(bots.success, JSON.stringify(bots));
+  const google = bots.data.crawlers.find(x=>x.bot_name==='Googlebot');
+  assert.equal(google.details,1);
+  assert.equal(google.guides,1);
+  assert(google.sitemap_ok);
   assert(bots.data.errors.some(e => e.status === 404 && String(e.path).includes('/login&next=')));
   assert.equal((await request('/api/admin/bots?days=7')).status, 401);
 }
@@ -115,7 +129,23 @@ assert(topicHtml.includes('<link rel="canonical" href="https://rhinoloot.pages.d
 const homeHtml = await (await request('/')).text();
 assert(!homeHtml.includes('class="tag-list"') && !homeHtml.includes('热门专题') && !homeHtml.includes('今日新增'),'home page should not render bottom chip rows');
 assert(!(await (await request('/browse?kind=api')).text()).includes('name="robots"'),'kind page stays indexable');
-const sitemapText = await (await request('/sitemap.xml')).text();
+const mapResult = await request('/sitemap.xml');
+const sitemapText = await mapResult.text();
+assert(mapResult.headers.get('etag'));
+assert.equal((await request('/sitemap.xml',{headers:{'If-None-Match':mapResult.headers.get('etag')}})).status,304);
+assert.equal(await (await request('/sitemap.xml',{method:'HEAD'})).text(),'');
+assert(sitemapText.includes('/directory?lang=en') && !sitemapText.includes('/content/202'));
+assert(!sitemapText.includes('/guides/online-coding-prizes'));
+assert(homeHtml.includes('href="/directory"'));
+const guide='/guides/free-ai-apis-no-credit-card';
+const doc=await (await request(guide)).text();
+assert(doc.includes('/content/101') && !doc.includes('/content/102') && !doc.includes('/content/103'));
+assert(!doc.includes('private-instruction') && !doc.includes('<script>bad</script>'));
+const enGuide=await (await request(guide+'?lang=en')).text();
+assert(enGuide.includes('hreflang="zh-CN"') && enGuide.includes('rel="canonical" href="https://rhinoloot.pages.dev'+guide+'?lang=en"'));
+assert((await (await request('/guides/online-coding-prizes')).text()).includes('noindex,follow'));
+const directory=await (await request('/directory')).text();
+assert(directory.includes('/content/201') && !directory.includes('/content/202') && !directory.includes('private-instruction'));
 assert(!sitemapText.includes('q=GPU') && !sitemapText.includes('audience=student'),'sitemap excludes topic filter URLs');
 // llms.txt 是精简索引（<5 KB，指向 llms-full.txt），不再逐条铺开
 const llms = await request('/llms.txt');
@@ -167,6 +197,9 @@ assert.equal((await event({event:'click',target:'nav',path:'/content/10'})).coun
 assert.equal((await event({path:'/'})).counted,false);
 const page = await (await request('/admin',{headers:auth})).text();
 assert(page.includes('转化路径'));
+const csv = new Script(page.slice(page.indexOf('function indexSeries'),page.indexOf('function mountSearchReport'))+';indexSeries').runInNewContext();
+assert.equal(JSON.stringify(csv('日期,未编入索引,已编入索引,展示次数\n2026-12-21,4,3,9')),'[["2026-12-21","3","4"]]');
+assert.throws(()=>csv('Date,Clicks,Impressions'));
 for (const doc of [page,await (await request('/')).text()]) {
   for (const script of doc.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Script(script[1]);
 }

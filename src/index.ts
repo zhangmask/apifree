@@ -1,3 +1,6 @@
+import { guideGroups, guides, publicEntries } from './guides';
+import { english } from './english';
+import { directoryPage } from './pages/directory';
 import { quota, cacheLifetime } from './quota';
 import { checkBehavior, observeBehavior, skipBehavior } from './behavior';
 import { cleanupSecurity, readSecurityEvents } from './security-events';
@@ -8,7 +11,7 @@ import { verifiedCrawler, verifySearch } from './search-crawlers';
 import { bingCode, indexKey, notifyIndex as pushChanges } from './indexnow';
 import { FreebieActivity, UserSubmission } from './types';
 import { OFFICIAL_TAGS, hasBigComputeSubsidy } from './tag_pools';
-import { invalidateCatalog, asText, canSeeSource, catalogEntry, instructions, kinds, loadContentRow, loadEntries, localDay, machineEntry, readFilters, regionCodes, safeUrl, selectEntries, subcategories } from './catalog';
+import { isBenefitEntry, invalidateCatalog, asText, canSeeSource, catalogEntry, instructions, kinds, loadContentRow, loadEntries, localDay, machineEntry, readFilters, regionCodes, safeUrl, selectEntries, subcategories } from './catalog';
 import { catalogView, filterIssue, getBotPage, getExchangePage, getHomePage } from './pages/home';
 import { getAdminPage } from './pages/admin';
 import { getLoginPage } from './pages/login';
@@ -53,13 +56,18 @@ async function publicIndex(request: Request, env: Env, ctx: ExecutionContext, re
   const url = new URL(request.url);
   url.search = '';
   const cache = (globalThis.caches as CacheStorage & { default?: Cache })?.default;
-  if (!cache || request.method !== 'GET') return render(request, env);
-  const hit = await cache.match(url.href);
-  if (hit) return hit;
-  const response = await render(request, env);
-  response.headers.set('Cache-Control', 'public, max-age=300');
-  ctx.waitUntil(cache.put(url.href, response.clone()).catch(error => console.warn('Index cache', error)));
-  return response;
+  if (!['GET','HEAD'].includes(request.method)) return new Response(null, {status:405,headers:{Allow:'GET, HEAD'}});
+  // Change the cache key when the discovery format changes. Query parameters never fragment it.
+  url.search = '?discovery=2';
+  let response = await cache?.match(url.href).catch(() => undefined);
+  if (!response) {
+    response = await render(request, env);
+    response.headers.set('Cache-Control', 'public, max-age=300');
+    if (cache && response.ok) ctx.waitUntil(cache.put(url.href, response.clone()).catch(() => console.warn('Index cache unavailable')));
+  }
+  const etag = response.headers.get('ETag');
+  if (etag && etagMatches(request,etag)) return new Response(null, { status:304, headers:response.headers });
+  return request.method === 'HEAD' ? new Response(null, {headers:response.headers,status:response.status}) : response;
 }
 
 export default {
@@ -202,6 +210,12 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
           }
           return signInRedirect(url);
         }
+      }
+
+      if (path === '/directory' || guides.some(g => path === '/guides/' + g.slug)) {
+        if (method !== 'GET' && method !== 'HEAD') return new Response(null, {status:405,headers:{Allow:'GET, HEAD'}});
+        const now = Date.now();
+        return page(directoryPage(url, await loadEntries(env.DB, undefined, now), now));
       }
 
       // Web 首页
@@ -1610,6 +1624,8 @@ async function handleLlmsTxt(request: Request, env: Env): Promise<Response> {
     `- [科技资讯 · Tech news](${base}/browse?kind=news): 模型与产品发布、行业动态`,
     '',
     '## 专题 · Topics',
+    `- [专题与目录 · Guides and directory](${base}/directory)`,
+    ...guideGroups(publicEntries(entries)).filter(g => g.items.length).map(({guide}) => `- [${guide.title[1]} · ${guide.title[0]}](${base}/guides/${guide.slug})`),
     ...topics.map(topic => `- [${topic.title[1]} · ${topic.title[0]}](${base}/browse?${topic.query})`),
     '',
     '## 数据与全量目录 · Data',
@@ -1691,9 +1707,16 @@ async function handleSitemap(request: Request, env: Env): Promise<Response> {
   // 只收录真正的内容页与分类入口；首页的「热门专题」筛选参数组合（?q=…&audience=… 等）不放进 sitemap。
   const paths = ['/', '/browse', ...kinds.map(kind => '/browse?kind=' + kind)];
   const urls: string[] = [];
+  const published = publicEntries(entries);
+  const groups = guideGroups(published);
+  const collections: [string, typeof entries][] = [['/directory', published],
+    ...groups.map(({guide,items}): [string, typeof entries] => ['/guides/' + guide.slug, items])];
   for (const path of paths) {
-    const filters = readFilters(new URL(path, base).searchParams);
-    const matched = selectEntries(entries, filters, now);
+    const kind = readFilters(new URL(path, base).searchParams).kind;
+    collections.push([path, published.filter(e => e.state !== 'ended' &&
+      (!kind || (kind === 'api' ? isBenefitEntry(e) : e.row.main_cat === kind)))]);
+  }
+  for (const [path,matched] of collections) {
     if (!matched.length) continue;
     const latest = matched.reduce((max, entry) => Math.max(max, entry.updated || entry.published || 0), 0);
     const modified = latest > 0 && latest <= now ? '<lastmod>' + new Date(latest).toISOString() + '</lastmod>' : '';
@@ -1701,15 +1724,16 @@ async function handleSitemap(request: Request, env: Env): Promise<Response> {
       urls.push('<url><loc>' + escapeHtml(base + siteHref(path, lang)) + '</loc>' + modified + '</url>');
     }
   }
-  for (const entry of entries) {
-    if (entry.row.status !== 'approved') continue;
+  for (const entry of published) {
     const modified = entry.updated && entry.updated <= now ? '<lastmod>' + new Date(entry.updated).toISOString() + '</lastmod>' : '';
-    urls.push('<url><loc>' + escapeHtml(base + '/content/' + entry.row.id) + '</loc>' + modified + '</url>');
+    const detail = base + '/content/' + entry.row.id;
+    urls.push('<url><loc>' + escapeHtml(detail) + '</loc>' + modified + '</url>');
+    if (english(entry)) urls.push('<url><loc>' + escapeHtml(detail + '?lang=en') + '</loc></url>');
   }
   const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     urls.join('\n') + '\n</urlset>';
   return new Response(xml, {
-    headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600',
+    headers: { 'Content-Type': 'application/xml; charset=utf-8', 'ETag': '"' + await hashHex(xml,16) + '"',
       'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY' }
   });
 }
@@ -2117,6 +2141,8 @@ const KNOWN_BOTS: Array<[RegExp, string, string]> = [
   [/PerplexityBot/i, 'PerplexityBot', 'ai'],
   [/Perplexity-User/i, 'Perplexity-User', 'ai'],
   [/Google-Extended/i, 'Google-Extended', 'ai'],
+  [/Google-InspectionTool/i, 'Google-InspectionTool', 'search'],
+  [/GoogleOther/i, 'GoogleOther', 'search'],
   [/Googlebot/i, 'Googlebot', 'search'],
   [/Bingbot/i, 'Bingbot', 'search'],
   [/Applebot-Extended/i, 'Applebot-Extended', 'ai'],
@@ -2277,10 +2303,13 @@ async function recordBotVisit(request: Request, url: URL, env: Env, ua: string, 
   let declared = 0;
   let declarationId: number | null = null;
   let botName = ident.name;
-  let kind = verifiedCrawler(request) ? ident.kind + ':verified' : ident.kind;
+  // Discovery endpoints bypass the browsing gate. Verify asynchronously for metrics only.
+  const verified = verifiedCrawler(request) || (ident.kind === 'search' &&
+    (url.pathname === '/robots.txt' || url.pathname === '/sitemap.xml') && await verifySearch(request));
+  let kind = verified ? ident.kind + ':verified' : ident.kind;
   try {
     // 已声明的 bot：User-Agent 含登记的 UA 标识就标记为已声明
-    const rows = await env.DB.prepare(
+    const rows = verified ? { results: [] } : await env.DB.prepare(
       "SELECT id, name, user_agent FROM bot_declarations WHERE status = 'declared' AND user_agent IS NOT NULL AND user_agent <> ''"
     ).all();
     const lower = ua.toLowerCase();
@@ -2434,7 +2463,7 @@ async function handleAdminBots(request: Request, env: Env, url: URL) {
   const sinceDay = new Date(Date.now() + 8 * 3600 * 1000 - (days - 1) * 86400000).toISOString().slice(0, 10);
 
   try {
-    const [summary, byBot, byPath, recent, declarations, dailyRows, statusRows, errorRows] = await Promise.all([
+    const [summary, byBot, byPath, recent, declarations, dailyRows, statusRows, errorRows, crawlRows] = await Promise.all([
       env.DB.prepare(
         `SELECT COUNT(*) AS visits, COALESCE(SUM(declared), 0) AS declared_visits, COALESCE(SUM(CASE WHEN declared = 0 THEN 1 ELSE 0 END), 0) AS undeclared_visits,
                 COALESCE(SUM(blocked), 0) AS blocked_visits, COALESCE(SUM(CASE WHEN blocked = 0 AND user_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS logged_in_visits,
@@ -2466,6 +2495,14 @@ async function handleAdminBots(request: Request, env: Env, url: URL) {
       env.DB.prepare(
         `SELECT ts, bot_name, kind, path, status, country FROM bot_visits WHERE day >= ? AND status >= 400 ORDER BY ts DESC, id DESC LIMIT 50`
       ).bind(sinceDay).all(),
+      env.DB.prepare(`SELECT bot_name, COUNT(*) AS requests,
+        MAX(CASE WHEN path='/sitemap.xml' AND status IN (200,304) THEN ts END) AS sitemap_ok,
+        COUNT(DISTINCT CASE WHEN path GLOB '/content/[0-9]*' AND status=200 AND method='GET'
+          THEN substr(path,1,instr(path||'?', '?')-1) END) AS details,
+        COUNT(DISTINCT CASE WHEN (path='/directory' OR path LIKE '/guides/%') AND status=200 THEN path END) AS guides,
+        SUM(CASE WHEN status>=400 OR blocked=1 THEN 1 ELSE 0 END) AS failures,
+        MAX(ts) AS latest
+        FROM bot_visits WHERE day>=? AND kind='search:verified' GROUP BY bot_name ORDER BY requests DESC`).bind(sinceDay).all(),
     ]);
 
     // 连续日期序列（北京时间），没有访问的日期补 0
@@ -2496,6 +2533,7 @@ async function handleAdminBots(request: Request, env: Env, url: URL) {
           totalVisitsAllTime: totalVisits?.n || 0,
           declarations: (declarations.results || []).length,
         },
+        crawlers: crawlRows.results,
         bots: byBot.results || [],
         paths: byPath.results || [],
         recent: recent.results || [],

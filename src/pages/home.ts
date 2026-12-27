@@ -1,3 +1,4 @@
+import { english } from '../english';
 import {
   PAGE_SIZE, localDay, benefitAudiences, categoryLabel, currencies, getLocale, kinds, readFilters,
   selectEntries, subcategories, subLabel, wording, type Entry, type Filters, type Kind, type Locale
@@ -221,12 +222,15 @@ function catalogFilters(locale: Locale, entries: Entry[], filters: Filters, show
 function listingCard(entry: Entry, locale: Locale, now = Date.now()): CatalogCard {
   const { row } = entry;
   const t = (zh: string, en: string) => wording(locale, zh, en);
+  const translated = locale === 'en' && english(entry);
+  const summary = translated ? translated.summary : entry.summary;
+  const value = translated ? translated.value : entry.value;
   const deadline = dateLabel(entry.deadline, locale, true);
   const opportunity = row.main_cat === 'api' || row.main_cat === 'events';
   return {
-    id: row.id, title: row.title, platform: row.platform, kind: row.main_cat, category: subLabel(row.main_cat, row.sub_cat, locale),
-    summary: entry.summary.slice(0, 185) + (entry.summary.length > 185 ? '…' : ''), state: entry.state, status: stateLabel(entry.state, locale),
-    value: opportunity ? entry.value.slice(0, 72) + (entry.value.length > 72 ? '…' : '') : '',
+    id: row.id, title: translated ? translated.title : row.title, platform: row.platform, kind: row.main_cat, category: subLabel(row.main_cat, row.sub_cat, locale),
+    summary: summary.slice(0, 185) + (summary.length > 185 ? '…' : ''), state: entry.state, status: stateLabel(entry.state, locale),
+    value: opportunity ? value.slice(0, 72) + (value.length > 72 ? '…' : '') : '',
     date: deadline && opportunity ? t(`截止 ${deadline}`, `Closes ${deadline}`) : dateLabel(entry.published, locale, true),
     daysLeft: opportunity && entry.deadline !== null && entry.deadline >= now ? Math.ceil((entry.deadline - now) / 86_400_000) : null,
     href: siteHref(`/content/${row.id}`, locale), cover: entry.cover ?? previewCoverPath(row),
@@ -281,7 +285,7 @@ export function catalogView(url: URL, entries: Entry[], now = Date.now()): Catal
     cards: selected.slice((page - 1) * pageSize, page * pageSize).map(entry => listingCard(entry, locale, now)), count: selected.length,
     botHref: withFilters(url, '/bot'),
     resetHref: kindLink(filters.kind, locale), page, pageCount,
-    previousHref: page > 1 ? withFilters(url, '/browse', { page: String(page - 1) }) : '',
+    previousHref: page > 1 ? withFilters(url, '/browse', { page: page === 2 ? null : String(page - 1) }) : '',
     nextHref: page < pageCount ? withFilters(url, '/browse', landing ? {} : { page: String(page + 1) }) : '',
   };
 }
@@ -348,7 +352,7 @@ export function getHomePage(url: URL, entries: Entry[], now = Date.now()) {
     }] : []),
     { '@type': 'CollectionPage', name: title, description, url: address, inLanguage: locale === 'en' ? 'en' : 'zh-CN',
       mainEntity: { '@type': 'ItemList', itemListElement: view.cards.map((card, i) => ({
-        '@type': 'ListItem', position: i + 1, name: card.title, url: url.origin + '/content/' + card.id,
+        '@type': 'ListItem', position: i + 1, name: card.title, url: url.origin + (locale === 'en' && entries.some(e => e.row.id === card.id && english(e)) ? card.href : '/content/' + card.id),
       })) } },
   ];
   return renderSitePage({ url, title, description, body, kind: view.filters.values.kind, canonical, overHero: landing,

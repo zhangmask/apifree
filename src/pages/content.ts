@@ -2,6 +2,8 @@ import type { Env } from '../index';
 import { getUserFromRequest } from '../auth';
 import { EVENT_PERK_TAGS } from '../tag_pools';
 import { activityTime, asText, catalogEntry, categoryLabel, getLocale, loadContentRow, relatedContent, machineEntry, safeUrl, subLabel, wording, type Entry, type Locale } from '../catalog';
+import { english } from '../english';
+import { guides } from '../guides';
 import { codePanel } from './home';
 import { dateLabel, escapeHtml as esc, renderSitePage, renderWidget, scriptJson, siteHref, stateLabel } from './site';
 import type { ListingDetail } from '../ui/contracts';
@@ -116,6 +118,7 @@ function isoDate(value: unknown): string | undefined {
 }
 
 interface EntityContext {
+  language: string;
   origin: string; detailUrl: string; summary: string; description: string; category: string;
   source: string | null; original: string | null; cover: string | null; tags: string[];
   published?: string; updated?: string; submitter?: string;
@@ -164,7 +167,7 @@ function entityJsonLd(entry: Entry, context: EntityContext) {
         validThrough: isoDate(extra.reg_end) || isoDate(entry.deadline ?? undefined),
       },
       isAccessibleForFree: free || undefined,
-      inLanguage: 'zh-CN',
+      inLanguage: context.language,
     };
   }
 
@@ -183,7 +186,7 @@ function entityJsonLd(entry: Entry, context: EntityContext) {
       },
       provider: { '@type': 'Organization', name: row.platform, url: website || undefined },
       datePublished: context.published, dateModified: context.updated,
-      inLanguage: 'zh-CN',
+      inLanguage: context.language,
     };
   }
 
@@ -198,7 +201,7 @@ function entityJsonLd(entry: Entry, context: EntityContext) {
       author: context.submitter ? { '@type': 'Person', name: context.submitter }
         : { '@type': 'Organization', name: '洞犀 Rhinoloot', url: origin + '/' },
       publisher: { '@type': 'Organization', name: 'Rhinoloot', alternateName: '洞犀', url: origin + '/' },
-      inLanguage: 'zh-CN',
+      inLanguage: context.language,
     };
   }
 
@@ -220,11 +223,15 @@ export function getMissingPage(url: URL) {
 
 export async function getContentPage(env: Env, id: number, request: Request) {
   const url = new URL(request.url);
-  const row = await loadContentRow(env.DB, id);
-  if (!row) return null;
+  const originalRow = await loadContentRow(env.DB, id);
+  if (!originalRow) return null;
   const locale = getLocale(url);
   const t = (zh: string, en: string) => wording(locale, zh, en);
-  const entry = catalogEntry(row);
+  const sourceEntry = catalogEntry(originalRow);
+  const translation = english(sourceEntry);
+  const en = locale === 'en' && translation;
+  const row = en ? { ...originalRow, title:en.title, description:en.note, content_md:null } : originalRow;
+  const entry = en ? { ...sourceEntry, row, summary:en.summary, value:en.value } : sourceEntry;
   const signedIn = !!(await getUserFromRequest(request, env));
   const data = machineEntry(entry, url.origin, signedIn);
   // 机会类（API 福利 / 赛事）的官方入口对所有人开放，未登录也能直接点。
@@ -233,7 +240,7 @@ export async function getContentPage(env: Env, id: number, request: Request) {
   const source = data.claim.official_url;
   const original = safeUrl(row.initial_source_url);
   const category = categoryLabel(row.main_cat, locale);
-  const detailUrl = data.human_url;
+  const detailUrl = data.human_url + (en ? '?lang=en' : '');
   const summary = entry.summary.slice(0, 320);
   const description = asText(row.description);
   const tags = [...entry.tags, ...(Array.isArray(entry.extra.custom_tags) ? entry.extra.custom_tags.map(asText).filter(Boolean) : [])];
@@ -254,6 +261,7 @@ export async function getContentPage(env: Env, id: number, request: Request) {
   const title = entry.state === 'ended' ? t('已结束｜', 'Ended | ') + row.title : row.title;
   const snippet = [isOpportunity ? detail.status : '', summary || row.title].filter(Boolean).join(' · ');
   const entity = entityJsonLd(entry, {
+    language: en ? 'en' : 'zh-CN',
     origin: url.origin, detailUrl, summary, description, category, source, original, cover, tags,
     published: data.published_at || undefined, updated: data.updated_at || undefined, submitter: row.submitter_name || ''
   });
@@ -262,7 +270,7 @@ export async function getContentPage(env: Env, id: number, request: Request) {
     '@graph': [
       {
         '@type': 'WebPage', '@id': detailUrl + '#webpage', url: detailUrl, name: title,
-        description: snippet, inLanguage: locale === 'en' ? 'en' : 'zh-CN',
+        description: snippet, inLanguage: en ? 'en' : 'zh-CN',
         lastReviewed: /^\d{4}-\d{2}-\d{2}$/.test(row.verified_at || '') ? row.verified_at : undefined,
         breadcrumb: { '@id': detailUrl + '#breadcrumb' }, mainEntity: { '@id': detailUrl + '#listing' },
       },
@@ -317,10 +325,13 @@ export async function getContentPage(env: Env, id: number, request: Request) {
     row.content_md || description && description !== summary ? `<section class="detail-section body-md">${description && description !== summary ? `<p>${esc(description)}</p>` : ''}${renderMarkdown(row.content_md || '')}</section>` : '',
   ].join('');
   const related = await relatedContent(env.DB, row);
+  const matched = guides.filter(g => g.matches(sourceEntry));
   const body = `<article class="wrap reading listing-reading" data-content-id="${id}">
     ${renderWidget('detail', detail, header)}
     ${cover ? `<figure class="detail-cover"><img src="${esc(cover)}" alt="" loading="lazy"></figure>` : ''}
     ${bodySections}
+    ${en ? `<details class="detail-section"><summary>Read the original listing in Chinese</summary>
+      <div class="body-md" lang="zh-CN"><p>${esc(originalRow.description || sourceEntry.summary)}</p>${renderMarkdown(originalRow.content_md || '')}</div></details>` : ''}
     ${tags.length ? `<div class="tag-list">${tags.map(tag => `<a class="chip${EVENT_PERK_TAGS.includes(tag) ? ' badge' : ''}" rel="nofollow" href="${esc(siteHref('/browse?tag=' + encodeURIComponent(tag), locale))}">${esc(tag)}</a>`).join('')}</div>` : ''}
     <section class="detail-section" aria-labelledby="bot-detail-title"><h2 id="bot-detail-title">${t('交给 Bot', 'Send to a bot')}</h2>
       ${isOpportunity ? `<div class="gate-panel" data-bot-gate><p>${t('登录后查看领取步骤与交给 Bot 的核对指令；官方入口上方可免登录直达。', 'Sign in to see the claim steps and the bot checklist; the official link above works without signing in.')}</p>
@@ -333,11 +344,13 @@ export async function getContentPage(env: Env, id: number, request: Request) {
       <div class="tag-list"><button type="button" class="btn" data-result="success">${row.main_cat === 'api' ? t('领取成功', 'Claimed') : t('报名成功', 'Registered')}</button>
       <button type="button" class="btn" data-result="invalid">${t('已失效或条件有变', 'Expired or terms changed')}</button></div>
       <p class="muted" role="status"></p></section>` : ''}
+    ${matched.length ? `<section class="detail-section"><h2>${t('比较同类机会','Compare similar listings')}</h2>
+      <ul>${matched.map(g => `<li><a class="link" href="${esc(siteHref('/guides/'+g.slug,locale))}">${esc(t(...g.title))}</a></li>`).join('')}</ul></section>` : ''}
     ${related.length ? `<section class="detail-section"><h2>${t('相关档案', 'Related listings')}</h2>
       <ul>${related.map(item => `<li><a class="link" href="${esc(siteHref('/content/' + item.id, locale))}">${esc(item.title)}</a></li>`).join('')}</ul></section>` : ''}
     <div class="admin-detail-tools" id="detail-admin" hidden></div>
   </article>`;
-  return renderSitePage({ url, title, description: snippet, canonical: '/content/' + id, kind: row.main_cat, body,
+  return renderSitePage({ url, title, description: snippet, canonical: '/content/' + id, localized: !!translation, kind: row.main_cat, body,
     head: `<meta name="robots" content="max-image-preview:large">
     ${cover ? `<meta property="og:image" content="${esc(cover)}">` : ''}
     <link rel="alternate" type="application/json" href="/api/content/${id}"><meta name="ai-json" content="/api/content/${id}">
