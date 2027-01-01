@@ -12,7 +12,7 @@
     "db:query": "wrangler d1 execute apifree-db --command"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20250101.0",
+    "@cloudflare/workers-types": "^5.20261216.1",
     "@tailwindcss/cli": "4.3.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
